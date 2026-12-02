@@ -240,7 +240,10 @@ export function buildSapJournal(claims: SapClaim[], masters: SapMasters, options
       usedIds.add(id);
       const work = String(claim.work_name || 'Claim expenses');
       const subRef = `${ref}/${String(++part).padStart(3, '0')}`;
-      payload.headers.push([id, posting, group.customer, ref, subRef, work, transaction, group.project, group.date, ' ', due, group.location.code, buildSapNarration(group.expenses, claim.site_name, claim.expense_items), '']);
+      // Each journal in the claim carries the same claim-wide narration. The
+      // journal grouping still separates project/date/customer/location rows,
+      // while remarks include every claim category and invoice reference.
+      payload.headers.push([id, posting, group.customer, ref, subRef, work, transaction, group.project, group.date, ' ', due, group.location.code, buildSapNarration(claim.expense_items, claim.site_name, claim.expense_items), '']);
       let total = 0;
       for (const debit of [...group.amounts.values()].sort((a, b) => a.line - b.line || a.code.localeCompare(b.code) || String(a.shortName || '').localeCompare(String(b.shortName || '')))) {
         const detailIndex = payload.details.length;
