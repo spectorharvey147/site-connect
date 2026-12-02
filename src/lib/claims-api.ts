@@ -2297,15 +2297,15 @@ export async function getClaimById(claimId: string) {
       c.claim_number,
       claimId,
       ...getAttachmentStorageRoots(c.drive_file_ids || []),
+      ...getAttachmentStorageRoots(rawExpenses.flatMap((expense) => expense.attachmentIds || [])),
     ]);
   } catch (error) {
     console.warn('Unable to list claim storage attachments:', error);
   }
-  const storedFileIds = await getAvailableClaimAttachmentFileIds([
-    ...(c.drive_file_ids || []),
-    ...rawExpenses.flatMap((expense) => expense.attachmentIds || []),
-    ...storageFileIds,
-  ]);
+  // The database can retain paths after someone deletes the objects directly
+  // from Storage. Only sign paths returned by Storage listing so stale rows do
+  // not generate 400 responses while opening claim details.
+  const storedFileIds = await getAvailableClaimAttachmentFileIds(storageFileIds);
   const availableFileIds = new Set(storedFileIds);
   const availableExpenses = rawExpenses.map((expense) => ({
     ...expense,
