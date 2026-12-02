@@ -1,7 +1,7 @@
 import { type AccountingRowForm } from './ExpenseApprovalEditor';
 import { initialRowAmounts, approvedRows, type ApprovalExpense, type RowAmounts } from '@/lib/expense-approval';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CheckCircle2, CircleAlert, CircleCheck, Clock3, CreditCard, Eye, Loader2, RefreshCw, WalletCards } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { CalendarDays, CheckCircle2, CircleAlert, CircleCheck, Clock3, CreditCard, Eye, Loader2, RefreshCw, WalletCards } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { approveClaimAsAccounts, getAccountsClaims, getClaimById, markClaimPaid } from '@/lib/claims-api';
@@ -25,6 +25,19 @@ function formatCurrency(value: number) {
 
 function formatDate(date?: string) {
   return date ? new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+}
+
+function CalendarDateInput({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const openCalendar = () => {
+    const input = inputRef.current;
+    if (input?.showPicker) input.showPicker();
+    else input?.focus();
+  };
+  return <div className="flex min-w-0 gap-1">
+    <Input ref={inputRef} aria-label={label} className="min-w-0 flex-1" type="date" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} onClick={openCalendar} />
+    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`Open ${label} calendar`} disabled={disabled} onClick={openCalendar}><CalendarDays className="h-4 w-4" /></Button>
+  </div>;
 }
 
 type AccountingExpense = ApprovalExpense & {
@@ -151,13 +164,20 @@ function AccountsExpenseCorrection({ expenses, amounts, onAmountsChange, account
     const allocated = allocations.reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
     return <div className="min-w-[320px] space-y-2">
       <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => update(expense.id, { vendor_allocations: [...allocations, { vendor_id: '', amount: '', tax_invoice_number: '', tax_invoice_date: '' }] })}>Add vendor row</Button><Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onAddVendor(expense.id)}>Add new vendor</Button></div>
-      {allocations.map((allocation, index) => <div key={`${expense.id}-${index}`} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_110px_minmax(120px,0.8fr)_120px_auto]">
-        <select aria-label={`${expense.category}: Vendor ${index + 1}`} className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-xs" disabled={disabled} value={allocation.vendor_id} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], vendor_id: event.target.value }; update(expense.id, { vendor_id: next[0]?.vendor_id || '', vendor_allocations: next }); }}><option value="">Select vendor</option>{vendors.filter((vendor) => vendor.active).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_name} · BP {vendor.short_form}</option>)}</select>
-        <Input aria-label={`${expense.category}: Vendor invoice value ${index + 1}`} type="number" min="0" step="0.01" placeholder="Invoice value" value={allocation.amount} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], amount: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
-        <Input aria-label={`${expense.category}: Tax invoice number ${index + 1}`} maxLength={80} placeholder="Invoice number" value={allocation.tax_invoice_number} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], tax_invoice_number: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
-        <Input aria-label={`${expense.category}: Tax invoice date ${index + 1}`} type="date" value={allocation.tax_invoice_date} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], tax_invoice_date: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
-        <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => { const next = allocations.filter((_, itemIndex) => itemIndex !== index); update(expense.id, { vendor_id: next[0]?.vendor_id || '', vendor_allocations: next }); }}>Remove</Button>
-      </div>)}
+      {allocations.map((allocation, index) => {
+        const selectedVendor = vendors.find((vendor) => vendor.id === allocation.vendor_id);
+        return <div key={`${expense.id}-${index}`} className="space-y-2 rounded-md border border-border/70 p-2">
+        <div className="grid grid-cols-[minmax(145px,1fr)_minmax(110px,0.8fr)_auto] items-center gap-2">
+          <div className="min-w-0"><select aria-label={`${expense.category}: Vendor ${index + 1}`} className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm" disabled={disabled} value={allocation.vendor_id} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], vendor_id: event.target.value }; update(expense.id, { vendor_id: next[0]?.vendor_id || '', vendor_allocations: next }); }}><option value="">Select vendor</option>{vendors.filter((vendor) => vendor.active).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_name} · BP {vendor.short_form}</option>)}</select>{selectedVendor && <p className="mt-1 break-words text-xs text-muted-foreground">{selectedVendor.vendor_name} · BP {selectedVendor.short_form}</p>}</div>
+          <Input aria-label={`${expense.category}: Vendor invoice value ${index + 1}`} type="number" min="0" step="0.01" placeholder="Invoice value" value={allocation.amount} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], amount: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => { const next = allocations.filter((_, itemIndex) => itemIndex !== index); update(expense.id, { vendor_id: next[0]?.vendor_id || '', vendor_allocations: next }); }}>Remove</Button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Input aria-label={`${expense.category}: Tax invoice number ${index + 1}`} maxLength={80} placeholder="Invoice number" value={allocation.tax_invoice_number} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], tax_invoice_number: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
+          <CalendarDateInput label={`${expense.category}: Tax invoice date ${index + 1}`} value={allocation.tax_invoice_date} disabled={disabled} onChange={(value) => { const next = [...allocations]; next[index] = { ...next[index], tax_invoice_date: value }; update(expense.id, { vendor_allocations: next }); }} />
+        </div>
+        </div>;
+      })}
       <p className="text-xs text-muted-foreground">Vendors {formatCurrency(allocated)} · Remaining to category GL {formatCurrency(Math.max(0, amount - allocated))}</p>
     </div>;
   };
@@ -170,7 +190,7 @@ function AccountsExpenseCorrection({ expenses, amounts, onAmountsChange, account
         {!expense.attachmentIds?.length && hasClaimAttachments && <p className="text-xs text-muted-foreground">No separate file is attached to this row. Review the combined bill PDF in Attachments above; a separate upload is not required.</p>}
         {!expense.attachmentIds?.length && !hasClaimAttachments && <p role="alert" className="text-xs text-destructive">No bill is attached to this row or claim.</p>}
         <label className="block space-y-1 text-xs"><span>Vendor available in SAP</span><select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" disabled={disabled} value={row.vendor_available == null ? '' : String(row.vendor_available)} onChange={(event) => set({ vendor_available: event.target.value === '' ? null : event.target.value === 'true', vendor_id: '', vendor_allocations: event.target.value === 'true' ? row.vendor_allocations : [] })}><option value="">Select</option><option value="true">Yes</option><option value="false">No</option></select></label>
-        {row.vendor_available === false && <><div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-xs"><span>Tax invoice number</span><Input maxLength={80} value={row.tax_invoice_number} disabled={disabled} onChange={(event) => set({ tax_invoice_number: event.target.value })} /></label><label className="space-y-1 text-xs"><span>Tax invoice date</span><Input type="date" value={row.tax_invoice_date} disabled={disabled} onChange={(event) => set({ tax_invoice_date: event.target.value })} /></label></div><div className="grid grid-cols-2 gap-2">{(['taxable_amount','cgst_amount','sgst_amount','igst_amount'] as const).map((field) => <label key={field} className="space-y-1 text-xs"><span>{({ taxable_amount: 'Taxable value', cgst_amount: 'CGST', sgst_amount: 'SGST', igst_amount: 'IGST' })[field]} (Rs.)</span><Input aria-label={`${expense.category}: ${field}`} type="number" min="0" step="0.01" disabled={disabled} value={row[field]} onChange={(event) => set({ [field]: event.target.value })} /></label>)}</div></>}
+        {row.vendor_available === false && <><div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-xs"><span>Tax invoice number</span><Input maxLength={80} value={row.tax_invoice_number} disabled={disabled} onChange={(event) => set({ tax_invoice_number: event.target.value })} /></label><label className="space-y-1 text-xs"><span>Tax invoice date</span><CalendarDateInput label={`${expense.category}: Tax invoice date`} value={row.tax_invoice_date} disabled={disabled} onChange={(value) => set({ tax_invoice_date: value })} /></label></div><div className="grid grid-cols-2 gap-2">{(['taxable_amount','cgst_amount','sgst_amount','igst_amount'] as const).map((field) => <label key={field} className="space-y-1 text-xs"><span>{({ taxable_amount: 'Taxable value', cgst_amount: 'CGST', sgst_amount: 'SGST', igst_amount: 'IGST' })[field]} (Rs.)</span><Input aria-label={`${expense.category}: ${field}`} type="number" min="0" step="0.01" disabled={disabled} value={row[field]} onChange={(event) => set({ [field]: event.target.value })} /></label>)}</div></>}
       </>}
     </div>;
   };
