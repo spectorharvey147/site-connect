@@ -92,6 +92,11 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove, 
     return () => { cancelled = true; };
   }, [fileKey]);
 
+  useEffect(() => () => {
+    previewRequestId.current += 1;
+    if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+  }, []);
+
   const availableFileIds = uniqueFileIds.filter((fileId) => Boolean(signedUrls[fileId]));
   if (checkingFiles || checkedFileKey !== fileKey) return <p className="text-sm italic text-muted-foreground">Checking available attachments…</p>;
   if (availableFileIds.length === 0) {
@@ -148,11 +153,6 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove, 
     setImageDragging(false);
     lastPointerPosition.current = null;
   };
-
-  useEffect(() => () => {
-    previewRequestId.current += 1;
-    if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
-  }, []);
 
   const changeImageZoom = (amount: number) => {
     const nextZoom = Math.min(5, Math.max(0.5, imageZoom + amount));
