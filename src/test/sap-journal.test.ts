@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSapJournal, serializeSapTxt, sapImportRows, HEADER_COLUMNS, HEADER_ALIASES, DETAIL_COLUMNS, DETAIL_ALIASES, moneyCents, type SapClaim, type SapMasters, type JournalOptions } from '../lib/sap-journal';
+import { buildSapJournal, buildSapNarration, serializeSapTxt, sapImportRows, HEADER_COLUMNS, HEADER_ALIASES, DETAIL_COLUMNS, DETAIL_ALIASES, moneyCents, SAP_REMARKS_MAX_LENGTH, type SapClaim, type SapMasters, type JournalOptions } from '../lib/sap-journal';
 
 function fixture() {
   const masters: SapMasters = {
@@ -27,6 +27,21 @@ function fixture() {
 }
 
 describe('SAP journal export', () => {
+  it('builds narration with multiple expense categories, the claim date span, and invoice references', () => {
+    const narration = buildSapNarration([
+      { id: 'e1', category: 'travel and conveyance', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 100, amount_without_bill: 0, has_tax_invoice: true, vendor_allocations: [{ vendor_id: 'v1', vendor_account_code_snapshot: 'V1', vendor_short_form_snapshot: 'V1', amount: 100, tax_invoice_number: 'GST/001', tax_invoice_date: '2026-09-20' }] },
+      { id: 'e2', category: 'boarding', project_code: 'P1', expense_date: '2026-09-22', amount_with_bill: 50, amount_without_bill: 0 },
+    ], 'VXL Goa Football Ground');
+    expect(narration).toBe('Being the amount paid towards travel and conveyance, boarding expenses for VXL Goa Football Ground from 19/09/2026 to 22/09/2026 against tax invoice GST/001 dated 20/09/2026');
+    expect(narration.length).toBeLessThanOrEqual(SAP_REMARKS_MAX_LENGTH);
+  });
+
+  it('uses compact wording for long remarks and rejects references that still exceed SAP limits', () => {
+    const expense = { id: 'e1', category: 'travel and conveyance', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 100, amount_without_bill: 0, has_tax_invoice: true, tax_invoice_number: 'I'.repeat(80), tax_invoice_date: '2026-09-20' };
+    expect(buildSapNarration([expense], 'Very long project site name '.repeat(2)).length).toBeLessThanOrEqual(SAP_REMARKS_MAX_LENGTH);
+    expect(() => buildSapNarration([{ ...expense, tax_invoice_number: 'I'.repeat(200) }], 'Very long project site name '.repeat(8))).toThrow(/U_REMARKS field allows 254/);
+  });
+
   it('exports historical claims after their project, cost codes and categories become inactive', () => {
     const { masters, claim, options } = fixture();
     const before = buildSapJournal([claim], masters, options, [100001]);
@@ -42,7 +57,7 @@ describe('SAP journal export', () => {
       ['ParentKey','LineNum','Line_ID','AccountCode','Debit','Credit','CostingCode'],
       ['JDT_NUM','LineNum','Line_ID','Account','Debit','Credit','ProfitCode'],
     ]);
-    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Maintenance Customer','']);
+    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Being the amount paid towards travel, da expenses for AMC from 19/09/2026 to 19/09/2026','']);
     expect(out.details.slice(2)).toEqual([
       [5341,1,1,'4330900007','100','','Bangalor'],
       [5341,2,2,'4310000007','100','','Bangalor'],

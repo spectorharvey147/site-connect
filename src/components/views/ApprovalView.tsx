@@ -9,9 +9,8 @@ import { ResponsiveOverlay } from '@/components/ui/responsive-overlay';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Check, X, Eye, RefreshCw, UserCheck, ShieldCheck, Loader2, Paperclip, Search, Clock3, ReceiptText, WalletCards, BadgeCheck, ChevronLeft, ChevronRight, ArrowLeft } from 'lucide-react';
+import { Check, X, Eye, RefreshCw, UserCheck, ShieldCheck, Loader2, Search, Clock3, ReceiptText, WalletCards, BadgeCheck, ChevronLeft, ChevronRight, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import AttachmentPreview from '@/components/views/AttachmentPreview';
 import ClaimApprovalTimeline from '@/components/views/ClaimApprovalTimeline';
 import ClaimDetailsOverview from '@/components/views/ClaimDetailsOverview';
 import ClaimAttachmentsSection from '@/components/views/ClaimAttachmentsSection';
@@ -962,12 +961,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
             <div className="rounded-lg border border-border bg-muted/20 p-2">
               <ClaimDetailsOverview claim={approveDetails} />
 
-              {approveDetails.generalFileIds && approveDetails.generalFileIds.length > 0 && (
-                <div className="mt-3">
-                  <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Paperclip className="h-4 w-4" /> General Attachments ({approveDetails.generalFileIds.length})</h4>
-                  <AttachmentPreview fileIds={approveDetails.generalFileIds} claimId={approveDetails.claimId} />
-                </div>
-              )}
+              <ClaimAttachmentsSection claim={approveDetails} />
             </div>
           )}
           {approveDetails && <ClaimApprovalTimeline claim={approveDetails} />}
@@ -1048,14 +1042,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
           <div className="space-y-4">
             <ClaimDetailsOverview claim={viewClaim} />
 
-            {viewClaim.generalFileIds && viewClaim.generalFileIds.length > 0 && (
-              <div className="rounded-lg border border-border bg-muted/20 p-3">
-                <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                  <Paperclip className="h-4 w-4" /> General Attachments ({viewClaim.generalFileIds.length})
-                </h4>
-                <AttachmentPreview fileIds={viewClaim.generalFileIds} claimId={viewClaim.claimId} />
-              </div>
-            )}
+            <ClaimAttachmentsSection claim={viewClaim} />
 
             <ClaimApprovalTimeline claim={viewClaim} />
 

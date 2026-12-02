@@ -6,6 +6,7 @@ import { assignStoredFilesToExpenseRows, getAttachmentStorageRoots, isStorageFol
 import { resolveClaimWork } from '@/lib/accounting-api';
 import { isActiveAssignedManagerSubmitter } from '@/lib/claim-approval-routing';
 import { proxySupabaseStorageUrl } from '@/lib/supabase-storage-url';
+import { buildSapNarration } from '@/lib/sap-journal';
 import {
   expenseFingerprint,
   findDuplicateExpensePair,
@@ -424,6 +425,20 @@ function mapAttachmentEmailData(fileIds: string[] | undefined, appUrl: string) {
 
 function uniqueFileIds(fileIds?: string[]) {
   return [...new Set((fileIds || []).map((fileId) => String(fileId || '').trim()).filter(Boolean))];
+}
+
+async function getAvailableClaimAttachmentFileIds(fileIds: string[]) {
+  const paths = uniqueFileIds(fileIds);
+  if (paths.length === 0) return [];
+  const { data, error } = await supabase.storage.from('claim-attachments').createSignedUrls(paths, 3600);
+  if (!error && data) {
+    return uniqueFileIds(data.filter((entry) => entry.path && entry.signedUrl && !entry.error).map((entry) => entry.path!));
+  }
+  const checked = await Promise.all(paths.map(async (path) => {
+    const result = await supabase.storage.from('claim-attachments').createSignedUrl(path, 3600);
+    return !result.error && result.data?.signedUrl ? path : null;
+  }));
+  return uniqueFileIds(checked.filter((path): path is string => path !== null));
 }
 
 function collectClaimFileIds(claim: { fileIds?: string[]; expenses?: Array<{ attachmentIds?: string[] }> }) {
@@ -1599,12 +1614,23 @@ function sapDateRange(expenses: any[], fallbackDate?: string | null) {
 }
 
 function sapRemarks(expenses: any[], fallbackDate: string | null | undefined, projectSite: string) {
-  const range = sapDateRange(expenses, fallbackDate);
-  const from = formatSapDate(range.from);
-  const to = formatSapDate(range.to);
-  const siteText = String(projectSite || '').trim();
-  const periodText = from && to ? `from the period ${from} to ${to}` : 'for the selected period';
-  return `Claims ${periodText} for the project / site${siteText ? ` ${siteText}` : ''}`;
+  const normalizedExpenses = expenses.map((expense: any, index: number) => ({
+    id: String(expense.id || index),
+    category: String(expense.category || ''),
+    project_code: String(expense.project_code || ''),
+    expense_date: String(expense.expense_date || fallbackDate || ''),
+    amount_with_bill: Number(expense.amount_with_bill || 0),
+    amount_without_bill: Number(expense.amount_without_bill || 0),
+    has_tax_invoice: expense.has_tax_invoice,
+    tax_invoice_number: expense.tax_invoice_number,
+    tax_invoice_date: expense.tax_invoice_date,
+    vendor_allocations: expense.vendor_allocations || [],
+  }));
+  try {
+    return buildSapNarration(normalizedExpenses, projectSite);
+  } catch (error) {
+    return error instanceof Error ? error.message : 'SAP narration exceeds the 254 character limit. Shorten the site or invoice references.';
+  }
 }
 
 function summarizeSapClaim(c: any, customerResolver?: SapCustomerResolver, reportConfig?: SapExpenseReportConfig) {
@@ -2233,6 +2259,8 @@ export async function getClaimById(claimId: string) {
     vendorAvailable: e.vendor_available,
     vendorId: e.vendor_id,
     vendorAllocations: e.vendor_allocations || [],
+    taxInvoiceNumber: e.tax_invoice_number,
+    taxInvoiceDate: e.tax_invoice_date,
     vendorAccountCodeSnapshot: e.vendor_account_code_snapshot,
     vendorShortFormSnapshot: e.vendor_short_form_snapshot,
     taxableAmount: e.taxable_amount == null ? null : Number(e.taxable_amount),
@@ -2261,8 +2289,17 @@ export async function getClaimById(claimId: string) {
   } catch (error) {
     console.warn('Unable to list claim storage attachments:', error);
   }
-  const storedFileIds = [...(c.drive_file_ids || []), ...storageFileIds];
-  const expenses = assignStoredFilesToExpenseRows(rawExpenses, storedFileIds);
+  const storedFileIds = await getAvailableClaimAttachmentFileIds([
+    ...(c.drive_file_ids || []),
+    ...rawExpenses.flatMap((expense) => expense.attachmentIds || []),
+    ...storageFileIds,
+  ]);
+  const availableFileIds = new Set(storedFileIds);
+  const availableExpenses = rawExpenses.map((expense) => ({
+    ...expense,
+    attachmentIds: (expense.attachmentIds || []).filter((fileId) => availableFileIds.has(fileId)),
+  }));
+  const expenses = assignStoredFilesToExpenseRows(availableExpenses, storedFileIds);
   const attachments = resolveClaimAttachments(
     storedFileIds,
     expenses,

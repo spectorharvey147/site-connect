@@ -31,7 +31,9 @@ type AccountingExpense = ApprovalExpense & {
   hasTaxInvoice?: boolean | null;
   vendorAvailable?: boolean | null;
   vendorId?: string | null;
-  vendorAllocations?: Array<{ vendor_id: string; vendor_account_code_snapshot?: string; vendor_short_form_snapshot?: string; amount: number }>;
+  taxInvoiceNumber?: string | null;
+  taxInvoiceDate?: string | null;
+  vendorAllocations?: Array<{ vendor_id: string; vendor_account_code_snapshot?: string; vendor_short_form_snapshot?: string; amount: number; tax_invoice_number?: string | null; tax_invoice_date?: string | null }>;
   taxableAmount?: number | null;
   cgstAmount?: number | null;
   sgstAmount?: number | null;
@@ -138,7 +140,7 @@ function AccountsExpenseCorrection({ expenses, amounts, onAmountsChange, account
   accounting: Record<string, AccountingRowForm>; onAccountingChange: (rows: Record<string, AccountingRowForm>) => void;
   vendors: SapVendor[]; disabled: boolean; onAddVendor: (expenseId: string) => void; hasClaimAttachments: boolean;
 }) {
-  const fallback = (): AccountingRowForm => ({ has_tax_invoice: false, vendor_available: null, vendor_id: '', vendor_allocations: [], taxable_amount: '', cgst_amount: '', sgst_amount: '', igst_amount: '' });
+  const fallback = (): AccountingRowForm => ({ has_tax_invoice: false, vendor_available: null, vendor_id: '', vendor_allocations: [], tax_invoice_number: '', tax_invoice_date: '', taxable_amount: '', cgst_amount: '', sgst_amount: '', igst_amount: '' });
   const update = (expenseId: string, patch: Partial<AccountingRowForm>) => {
     onAccountingChange({ ...accounting, [expenseId]: { ...fallback(), ...accounting[expenseId], ...patch } });
   };
@@ -148,10 +150,12 @@ function AccountsExpenseCorrection({ expenses, amounts, onAmountsChange, account
     const amount = Number(amounts[expense.id] ?? expense.approvedAmount ?? expense.amount ?? 0);
     const allocated = allocations.reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
     return <div className="min-w-[320px] space-y-2">
-      <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => update(expense.id, { vendor_allocations: [...allocations, { vendor_id: '', amount: '' }] })}>Add vendor row</Button><Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onAddVendor(expense.id)}>Add new vendor</Button></div>
-      {allocations.map((allocation, index) => <div key={`${expense.id}-${index}`} className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-center gap-2">
+      <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => update(expense.id, { vendor_allocations: [...allocations, { vendor_id: '', amount: '', tax_invoice_number: '', tax_invoice_date: '' }] })}>Add vendor row</Button><Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onAddVendor(expense.id)}>Add new vendor</Button></div>
+      {allocations.map((allocation, index) => <div key={`${expense.id}-${index}`} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_110px_minmax(120px,0.8fr)_120px_auto]">
         <select aria-label={`${expense.category}: Vendor ${index + 1}`} className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-xs" disabled={disabled} value={allocation.vendor_id} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], vendor_id: event.target.value }; update(expense.id, { vendor_id: next[0]?.vendor_id || '', vendor_allocations: next }); }}><option value="">Select vendor</option>{vendors.filter((vendor) => vendor.active).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.vendor_name} · BP {vendor.short_form}</option>)}</select>
         <Input aria-label={`${expense.category}: Vendor invoice value ${index + 1}`} type="number" min="0" step="0.01" placeholder="Invoice value" value={allocation.amount} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], amount: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
+        <Input aria-label={`${expense.category}: Tax invoice number ${index + 1}`} maxLength={80} placeholder="Invoice number" value={allocation.tax_invoice_number} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], tax_invoice_number: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
+        <Input aria-label={`${expense.category}: Tax invoice date ${index + 1}`} type="date" value={allocation.tax_invoice_date} disabled={disabled} onChange={(event) => { const next = [...allocations]; next[index] = { ...next[index], tax_invoice_date: event.target.value }; update(expense.id, { vendor_allocations: next }); }} />
         <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => { const next = allocations.filter((_, itemIndex) => itemIndex !== index); update(expense.id, { vendor_id: next[0]?.vendor_id || '', vendor_allocations: next }); }}>Remove</Button>
       </div>)}
       <p className="text-xs text-muted-foreground">Vendors {formatCurrency(allocated)} · Remaining to category GL {formatCurrency(Math.max(0, amount - allocated))}</p>
@@ -161,12 +165,12 @@ function AccountsExpenseCorrection({ expenses, amounts, onAmountsChange, account
     const row = { ...fallback(), ...accounting[expense.id] };
     const set = (patch: Partial<AccountingRowForm>) => update(expense.id, patch);
     return <div className="min-w-[250px] space-y-2">
-      <label className="block space-y-1 text-xs"><span>Tax invoice</span><select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" disabled={disabled} value={String(row.has_tax_invoice)} onChange={(event) => set({ has_tax_invoice: event.target.value === 'true', vendor_available: null, vendor_id: '', vendor_allocations: [] })}><option value="false">No</option><option value="true">Yes</option></select></label>
+      <label className="block space-y-1 text-xs"><span>Tax invoice</span><select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" disabled={disabled} value={String(row.has_tax_invoice)} onChange={(event) => { const hasTaxInvoice = event.target.value === 'true'; set({ has_tax_invoice: hasTaxInvoice, vendor_available: null, vendor_id: '', vendor_allocations: [], ...(!hasTaxInvoice ? { tax_invoice_number: '', tax_invoice_date: '' } : {}) }); }}><option value="false">No</option><option value="true">Yes</option></select></label>
       {row.has_tax_invoice && <>
         {!expense.attachmentIds?.length && hasClaimAttachments && <p className="text-xs text-muted-foreground">No separate file is attached to this row. Review the combined bill PDF in Attachments above; a separate upload is not required.</p>}
         {!expense.attachmentIds?.length && !hasClaimAttachments && <p role="alert" className="text-xs text-destructive">No bill is attached to this row or claim.</p>}
         <label className="block space-y-1 text-xs"><span>Vendor available in SAP</span><select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" disabled={disabled} value={row.vendor_available == null ? '' : String(row.vendor_available)} onChange={(event) => set({ vendor_available: event.target.value === '' ? null : event.target.value === 'true', vendor_id: '', vendor_allocations: event.target.value === 'true' ? row.vendor_allocations : [] })}><option value="">Select</option><option value="true">Yes</option><option value="false">No</option></select></label>
-        {row.vendor_available === false && <div className="grid grid-cols-2 gap-2">{(['taxable_amount','cgst_amount','sgst_amount','igst_amount'] as const).map((field) => <label key={field} className="space-y-1 text-xs"><span>{({ taxable_amount: 'Taxable value', cgst_amount: 'CGST', sgst_amount: 'SGST', igst_amount: 'IGST' })[field]} (Rs.)</span><Input aria-label={`${expense.category}: ${field}`} type="number" min="0" step="0.01" disabled={disabled} value={row[field]} onChange={(event) => set({ [field]: event.target.value })} /></label>)}</div>}
+        {row.vendor_available === false && <><div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-xs"><span>Tax invoice number</span><Input maxLength={80} value={row.tax_invoice_number} disabled={disabled} onChange={(event) => set({ tax_invoice_number: event.target.value })} /></label><label className="space-y-1 text-xs"><span>Tax invoice date</span><Input type="date" value={row.tax_invoice_date} disabled={disabled} onChange={(event) => set({ tax_invoice_date: event.target.value })} /></label></div><div className="grid grid-cols-2 gap-2">{(['taxable_amount','cgst_amount','sgst_amount','igst_amount'] as const).map((field) => <label key={field} className="space-y-1 text-xs"><span>{({ taxable_amount: 'Taxable value', cgst_amount: 'CGST', sgst_amount: 'SGST', igst_amount: 'IGST' })[field]} (Rs.)</span><Input aria-label={`${expense.category}: ${field}`} type="number" min="0" step="0.01" disabled={disabled} value={row[field]} onChange={(event) => set({ [field]: event.target.value })} /></label>)}</div></>}
       </>}
     </div>;
   };
@@ -280,13 +284,14 @@ export default function AccountsProcessingView() {
         const expenses = (details.expenses || []) as unknown as AccountingExpense[];
         setVerifyClaim(details); setRowAmounts(initialRowAmounts(expenses, details.verifiedAmount));
         setAccountingRows(Object.fromEntries(expenses.map((expense) => {
-          const savedAllocations = (expense.vendorAllocations || []) as Array<{ vendor_id: string; amount: number }>;
+          const savedAllocations = (expense.vendorAllocations || []) as Array<{ vendor_id: string; amount: number; tax_invoice_number?: string; tax_invoice_date?: string }>;
           const allocations = savedAllocations.length
-            ? savedAllocations.map((entry) => ({ vendor_id: entry.vendor_id, amount: String(entry.amount) }))
-            : expense.vendorId ? [{ vendor_id: expense.vendorId, amount: String(expense.approvedAmount ?? expense.amount ?? '') }] : [];
+            ? savedAllocations.map((entry) => ({ vendor_id: entry.vendor_id, amount: String(entry.amount), tax_invoice_number: entry.tax_invoice_number || '', tax_invoice_date: entry.tax_invoice_date || '' }))
+            : expense.vendorId ? [{ vendor_id: expense.vendorId, amount: String(expense.approvedAmount ?? expense.amount ?? ''), tax_invoice_number: expense.taxInvoiceNumber || '', tax_invoice_date: expense.taxInvoiceDate || '' }] : [];
           return [expense.id, {
           has_tax_invoice: expense.hasTaxInvoice === true, vendor_available: expense.vendorAvailable ?? null, vendor_id: expense.vendorId || '',
           vendor_allocations: allocations,
+          tax_invoice_number: expense.taxInvoiceNumber || '', tax_invoice_date: expense.taxInvoiceDate || '',
           taxable_amount: expense.taxableAmount == null ? '' : String(expense.taxableAmount), cgst_amount: expense.cgstAmount == null ? '' : String(expense.cgstAmount),
           sgst_amount: expense.sgstAmount == null ? '' : String(expense.sgstAmount), igst_amount: expense.igstAmount == null ? '' : String(expense.igstAmount),
         }];
@@ -318,11 +323,11 @@ export default function AccountsProcessingView() {
       const created = refreshed.find((vendor) => vendor.vendor_name.toLowerCase() === newVendor.vendor_name.trim().toLowerCase());
       if (!created) throw new Error('Vendor was saved but could not be loaded. Refresh and try again.');
       setAccountingRows((current) => {
-        const row = current[newVendorExpenseId] || { has_tax_invoice: true, vendor_available: true, vendor_id: '', vendor_allocations: [], taxable_amount: '', cgst_amount: '', sgst_amount: '', igst_amount: '' };
+        const row = current[newVendorExpenseId] || { has_tax_invoice: true, vendor_available: true, vendor_id: '', vendor_allocations: [], tax_invoice_number: '', tax_invoice_date: '', taxable_amount: '', cgst_amount: '', sgst_amount: '', igst_amount: '' };
         const allocations = [...row.vendor_allocations];
         const blankIndex = allocations.findIndex((allocation) => !allocation.vendor_id);
         if (blankIndex >= 0) allocations[blankIndex] = { ...allocations[blankIndex], vendor_id: created.id };
-        else allocations.push({ vendor_id: created.id, amount: '' });
+        else allocations.push({ vendor_id: created.id, amount: '', tax_invoice_number: '', tax_invoice_date: '' });
         return { ...current, [newVendorExpenseId]: { ...row, has_tax_invoice: true, vendor_available: true, vendor_id: allocations[0]?.vendor_id || '', vendor_allocations: allocations } };
       });
       setNewVendorOpen(false);
@@ -370,7 +375,7 @@ export default function AccountsProcessingView() {
     let accountingPayload: Array<AccountingRowForm & { id: string }>;
     try {
       accountingPayload = (verifyClaim.expenses as AccountingExpense[] || []).map((expense) => {
-        const row = { ...(accountingRows[expense.id] || { has_tax_invoice: false, vendor_available: null, vendor_id: '', vendor_allocations: [], taxable_amount: '', cgst_amount: '', sgst_amount: '', igst_amount: '' }) };
+        const row = { ...(accountingRows[expense.id] || { has_tax_invoice: false, vendor_available: null, vendor_id: '', vendor_allocations: [], tax_invoice_number: '', tax_invoice_date: '', taxable_amount: '', cgst_amount: '', sgst_amount: '', igst_amount: '' }) };
         const claimHasAttachments = Boolean(verifyClaim.fileIds?.length || verifyClaim.generalFileIds?.length || (verifyClaim.expenses || []).some((item: AccountingExpense) => item.attachmentIds?.length));
         if (row.has_tax_invoice && !expense.attachmentIds?.length && !claimHasAttachments) throw new Error(`${expense.category}: attach the invoice or receipt before verification.`);
         if (row.has_tax_invoice && row.vendor_available == null) throw new Error(`${expense.category}: choose whether the vendor is available in SAP.`);
@@ -380,6 +385,8 @@ export default function AccountsProcessingView() {
           const seenVendorIds = new Set<string>();
           const allocations = row.vendor_allocations.map((allocation, index) => {
             if (!allocation.vendor_id) throw new Error(`${expense.category}: select a vendor for allocation ${index + 1}.`);
+            if (!allocation.tax_invoice_number.trim()) throw new Error(`${expense.category}: enter tax invoice number for allocation ${index + 1}.`);
+            if (!allocation.tax_invoice_date) throw new Error(`${expense.category}: enter tax invoice date for allocation ${index + 1}.`);
             if (seenVendorIds.has(allocation.vendor_id)) throw new Error(`${expense.category}: each vendor can appear only once.`);
             seenVendorIds.add(allocation.vendor_id);
             const value = Number(allocation.amount);
@@ -392,6 +399,8 @@ export default function AccountsProcessingView() {
           row.vendor_allocations = allocations;
         }
         if (row.has_tax_invoice && row.vendor_available === false) {
+          if (!row.tax_invoice_number.trim()) throw new Error(`${expense.category}: enter the tax invoice number.`);
+          if (!row.tax_invoice_date) throw new Error(`${expense.category}: enter the tax invoice date.`);
           const cents = (input: string, label: string, optional = false) => {
             if (!input.trim() && optional) return 0;
             if (!input.trim()) throw new Error(`${expense.category}: enter ${label}.`);

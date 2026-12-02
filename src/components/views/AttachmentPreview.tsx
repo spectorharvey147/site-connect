@@ -10,6 +10,7 @@ interface AttachmentPreviewProps {
   claimId: string;
   compact?: boolean;
   onRemove?: (fileId: string) => void;
+  onAvailableFilesChange?: (fileIds: string[]) => void;
 }
 
 
@@ -33,7 +34,7 @@ function getFileName(fileId: string) {
   return `${timestampAndIndex[1]}-${timestampAndIndex[2]}${extension ? `.${extension}` : ''}`;
 }
 
-export default function AttachmentPreview({ fileIds, compact = false, onRemove }: AttachmentPreviewProps) {
+export default function AttachmentPreview({ fileIds, compact = false, onRemove, onAvailableFilesChange }: AttachmentPreviewProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'pdf' | 'other'>('other');
@@ -48,20 +49,46 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove }
   const lastPointerPosition = useRef<{ x: number; y: number } | null>(null);
 
   const [signedUrls, setSignedUrls] = useState<Record<string,string>>({});
-  const fileKey = JSON.stringify(fileIds || []);
+  const [checkingFiles, setCheckingFiles] = useState(Boolean(fileIds?.length));
+  const onAvailableFilesChangeRef = useRef(onAvailableFilesChange);
+  const uniqueFileIds = [...new Set((fileIds || []).map((fileId) => String(fileId || '').trim()).filter(Boolean))];
+  const fileKey = JSON.stringify(uniqueFileIds);
+  useEffect(() => { onAvailableFilesChangeRef.current = onAvailableFilesChange; }, [onAvailableFilesChange]);
   useEffect(() => {
-    let cancelled=false;
+    let cancelled = false;
     const paths: string[] = JSON.parse(fileKey);
     setSignedUrls({});
-    if(paths.length) supabase.storage.from('claim-attachments').createSignedUrls(paths,3600).then(({data,error}: {data?:{path:string;signedUrl:string}[];error?:unknown}) => {
-      if(cancelled) return;
-      if(error) { toast.error('Unable to load attachment previews'); return; }
-      setSignedUrls(Object.fromEntries((data || []).map(row=>[row.path,row.signedUrl])));
-    }).catch(()=>{if(!cancelled) toast.error('Unable to load attachment previews');});
-    return ()=>{cancelled=true;};
-  },[fileKey]);
+    setCheckingFiles(paths.length > 0);
+    onAvailableFilesChangeRef.current?.([]);
+    if (paths.length === 0) return () => { cancelled = true; };
+    void (async () => {
+      const { data, error } = await supabase.storage.from('claim-attachments').createSignedUrls(paths, 3600);
+      let available = Object.fromEntries((data || [])
+        .filter((row) => row.path && row.signedUrl && !row.error)
+        .map((row) => [row.path!, row.signedUrl!]));
+      if (error || Object.keys(available).length !== paths.length) {
+        const checked = await Promise.all(paths.map(async (path) => {
+          const result = await supabase.storage.from('claim-attachments').createSignedUrl(path, 3600);
+          return !result.error && result.data?.signedUrl ? [path, result.data.signedUrl] as const : null;
+        }));
+        available = Object.fromEntries(checked.filter((entry): entry is readonly [string, string] => Boolean(entry)));
+      }
+      if (cancelled) return;
+      setSignedUrls(available);
+      setCheckingFiles(false);
+      onAvailableFilesChangeRef.current?.(Object.keys(available));
+    })().catch(() => {
+      if (cancelled) return;
+      setSignedUrls({});
+      setCheckingFiles(false);
+      onAvailableFilesChangeRef.current?.([]);
+    });
+    return () => { cancelled = true; };
+  }, [fileKey]);
 
-  if (!fileIds || fileIds.length === 0) {
+  const availableFileIds = uniqueFileIds.filter((fileId) => Boolean(signedUrls[fileId]));
+  if (checkingFiles) return <p className="text-sm italic text-muted-foreground">Checking available attachments…</p>;
+  if (availableFileIds.length === 0) {
     return <p className="text-sm italic text-muted-foreground">No attachments</p>;
   }
 
@@ -196,11 +223,11 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove }
     <div>
       {!compact && (
         <h4 className="mb-2 flex items-center gap-1 text-sm font-semibold">
-          <Image className="h-4 w-4" /> Attachments ({fileIds.length})
+          <Image className="h-4 w-4" /> Attachments ({availableFileIds.length})
         </h4>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-        {fileIds.map((fileId) => {
+        {availableFileIds.map((fileId) => {
           const url = signedUrls[fileId] || '';
           const name = getFileName(fileId);
           const imageFile = isImage(fileId);

@@ -6,6 +6,7 @@ export const DETAIL_ALIASES = ['JDT_NUM', 'LineNum', 'Line_ID', 'Account', 'Shor
 const PAYLOAD_DETAIL_COLUMNS = ['ParentKey', 'LineNum', 'Line_ID', 'AccountCode', 'Debit', 'Credit', 'CostingCode'];
 const PAYLOAD_DETAIL_ALIASES = ['JDT_NUM', 'LineNum', 'Line_ID', 'Account', 'Debit', 'Credit', 'ProfitCode'];
 export type SapRow = (string | number)[];
+export const SAP_REMARKS_MAX_LENGTH = 254;
 // Normalize saved batches as well as new exports to the confirmed CSV layout.
 export function sapImportRows(payload: JournalPayload): { headers: SapRow[]; details: SapRow[] } {
   return {
@@ -55,7 +56,8 @@ export interface SapEmployee { email: string; name: string; role: string; active
 export interface SapExpense {
   approved_amount?: number | null; id: string; category: string; project_code: string; customer_name?: string; expense_date: string; amount_with_bill: number; amount_without_bill: number;
   has_tax_invoice?: boolean | null; vendor_available?: boolean | null; vendor_id?: string | null;
-  vendor_allocations?: { vendor_id: string; vendor_account_code_snapshot: string; vendor_short_form_snapshot: string; amount: number }[] | null;
+  tax_invoice_number?: string | null; tax_invoice_date?: string | null;
+  vendor_allocations?: { vendor_id: string; vendor_account_code_snapshot: string; vendor_short_form_snapshot: string; amount: number; tax_invoice_number?: string | null; tax_invoice_date?: string | null }[] | null;
   vendor_account_code_snapshot?: string | null; vendor_short_form_snapshot?: string | null;
   taxable_amount?: number | null; cgst_amount?: number | null; sgst_amount?: number | null; igst_amount?: number | null;
 }
@@ -65,6 +67,48 @@ export interface SapGstAccount { id: string; gst_type: 'CGST' | 'SGST' | 'IGST';
 export interface SapMasters { locations: SapLocation[]; groups: SapExpenseGroup[]; lists: SapMaster[]; users: SapEmployee[]; vendors?: SapVendor[]; gst_accounts?: SapGstAccount[] }
 export interface JournalOptions { postingDate: string; dueDate: string; transactionCode: string; allocations?: Record<string, number> }
 export interface JournalPayload { version: 1; headers: SapRow[]; details: SapRow[]; detailShortNames?: Record<string, string>; expenseGlGroups?: { code: string; name: string; gl_code: string }[]; claims: { claimId: string; reference: string; employeeName: string; amount: number }[]; journalClaims: string[]; postingDate: string }
+
+function narrationDate(value?: string | null) {
+  const raw = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return '';
+  const date = new Date(`${raw}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+}
+
+export function buildSapNarration(expenses: SapExpense[], siteName: string, claimExpenses: SapExpense[] = expenses) {
+  const categories = [...new Set(expenses.map((expense) => String(expense.category || '').trim()).filter(Boolean))];
+  const periodDates = claimExpenses.map((expense) => String(expense.expense_date || '').slice(0, 10)).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  const from = narrationDate(periodDates[0]);
+  const to = narrationDate(periodDates[periodDates.length - 1]);
+  const period = from && to ? ` from ${from} to ${to}` : '';
+  const site = String(siteName || '').trim() || 'project site';
+  const categoryText = categories.join(', ') || 'claim';
+  const invoiceReferences = new Map<string, { number: string; date: string }>();
+  for (const expense of expenses) {
+    if (expense.has_tax_invoice !== true) continue;
+    const allocations = Array.isArray(expense.vendor_allocations) ? expense.vendor_allocations : [];
+    const references = allocations.length
+      ? allocations.map((allocation) => ({ number: allocation.tax_invoice_number, date: allocation.tax_invoice_date }))
+      : [{ number: expense.tax_invoice_number, date: expense.tax_invoice_date }];
+    for (const reference of references) {
+      const number = String(reference.number || '').trim();
+      const date = narrationDate(reference.date);
+      if (!number && !date) continue;
+      const key = `${number.toLowerCase()}|${date}`;
+      if (!invoiceReferences.has(key)) invoiceReferences.set(key, { number, date });
+    }
+  }
+  const invoices = [...invoiceReferences.values()];
+  const fullInvoiceText = invoices.length
+    ? ` against tax invoice${invoices.length === 1 ? '' : 's'} ${invoices.map(({ number, date }) => `${number || 'number unavailable'}${date ? ` dated ${date}` : ''}`).join('; ')}`
+    : '';
+  const full = `Being the amount paid towards ${categoryText} expenses for ${site}${period}${fullInvoiceText}`;
+  if (full.length <= SAP_REMARKS_MAX_LENGTH) return full;
+  const compactInvoices = invoices.length ? `; Inv ${invoices.map(({ number, date }) => `${number || '?'}${date ? `/${date}` : ''}`).join(',')}` : '';
+  const compact = `Being paid towards ${categories.join('/')} for ${site}${from && to ? ` ${from}-${to}` : ''}${compactInvoices}`;
+  if (compact.length <= SAP_REMARKS_MAX_LENGTH) return compact;
+  throw new Error(`SAP narration is ${compact.length} characters; the U_REMARKS field allows ${SAP_REMARKS_MAX_LENGTH}. Shorten the site or invoice references before export.`);
+}
 
 export function moneyCents(value: unknown): number {
   const n = Number(value);
@@ -110,7 +154,7 @@ export function buildSapJournal(claims: SapClaim[], masters: SapMasters, options
     const employeeGl = required(employee?.sap_gl_code, `${ref}: employee GL`);
     const project = only(lists.filter(x => x.type === 'project' && x.value === claim.site_name), claim.site_name);
     if (!project) throw new Error(`${ref}: project mapping is missing.`);
-    const groups = new Map<string, { project: string; customer: string; date: string; location: SapLocation; amounts: Map<string, { code: string; shortName?: string; line: number; amount: number }> }>();
+    const groups = new Map<string, { project: string; customer: string; date: string; location: SapLocation; expenses: SapExpense[]; amounts: Map<string, { code: string; shortName?: string; line: number; amount: number }> }>();
     let claimCents = 0;
     for (const item of [...claim.expense_items].sort((a, b) => a.id.localeCompare(b.id))) {
       const submittedCents = moneyCents(item.amount_with_bill) + moneyCents(item.amount_without_bill);
@@ -175,7 +219,8 @@ export function buildSapJournal(claims: SapClaim[], masters: SapMasters, options
       // Keep distinct internal projects separate even when they share one SAP code.
       const key = JSON.stringify([item.project_code, sapProject, customer, date, location.code]);
       let group = groups.get(key);
-      if (!group) { group = { project: sapProject, customer, date, location, amounts: new Map() }; groups.set(key, group); }
+      if (!group) { group = { project: sapProject, customer, date, location, expenses: [], amounts: new Map() }; groups.set(key, group); }
+      group.expenses.push(item);
       for (const debit of debitLines) {
         if (!debit.amount) continue;
         const accountKey = `${debit.line}:${debit.code}:${debit.shortName || ''}`;
@@ -195,7 +240,7 @@ export function buildSapJournal(claims: SapClaim[], masters: SapMasters, options
       usedIds.add(id);
       const work = String(claim.work_name || 'Claim expenses');
       const subRef = `${ref}/${String(++part).padStart(3, '0')}`;
-      payload.headers.push([id, posting, group.customer, ref, subRef, work, transaction, group.project, group.date, ' ', due, group.location.code, `${work} ${group.customer}`, '']);
+      payload.headers.push([id, posting, group.customer, ref, subRef, work, transaction, group.project, group.date, ' ', due, group.location.code, buildSapNarration(group.expenses, claim.site_name, claim.expense_items), '']);
       let total = 0;
       for (const debit of [...group.amounts.values()].sort((a, b) => a.line - b.line || a.code.localeCompare(b.code) || String(a.shortName || '').localeCompare(String(b.shortName || '')))) {
         const detailIndex = payload.details.length;

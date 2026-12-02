@@ -268,6 +268,8 @@ export type Database = {
           expense_date: string | null
           id: string
           project_code: string | null
+          tax_invoice_number: string | null
+          tax_invoice_date: string | null
         }
         Insert: {
           approved_amount?: number | null
@@ -282,6 +284,8 @@ export type Database = {
           expense_date?: string | null
           id?: string
           project_code?: string | null
+          tax_invoice_number?: string | null
+          tax_invoice_date?: string | null
         }
         Update: {
           approved_amount?: number | null
@@ -296,6 +300,8 @@ export type Database = {
           expense_date?: string | null
           id?: string
           project_code?: string | null
+          tax_invoice_number?: string | null
+          tax_invoice_date?: string | null
         }
         Relationships: [
           {
