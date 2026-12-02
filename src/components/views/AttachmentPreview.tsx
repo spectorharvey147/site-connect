@@ -50,6 +50,7 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove, 
 
   const [signedUrls, setSignedUrls] = useState<Record<string,string>>({});
   const [checkingFiles, setCheckingFiles] = useState(Boolean(fileIds?.length));
+  const [checkedFileKey, setCheckedFileKey] = useState('');
   const onAvailableFilesChangeRef = useRef(onAvailableFilesChange);
   const uniqueFileIds = [...new Set((fileIds || []).map((fileId) => String(fileId || '').trim()).filter(Boolean))];
   const fileKey = JSON.stringify(uniqueFileIds);
@@ -59,8 +60,11 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove, 
     const paths: string[] = JSON.parse(fileKey);
     setSignedUrls({});
     setCheckingFiles(paths.length > 0);
-    onAvailableFilesChangeRef.current?.([]);
-    if (paths.length === 0) return () => { cancelled = true; };
+    if (paths.length === 0) {
+      setCheckedFileKey(fileKey);
+      onAvailableFilesChangeRef.current?.([]);
+      return () => { cancelled = true; };
+    }
     void (async () => {
       const { data, error } = await supabase.storage.from('claim-attachments').createSignedUrls(paths, 3600);
       let available = Object.fromEntries((data || [])
@@ -76,18 +80,20 @@ export default function AttachmentPreview({ fileIds, compact = false, onRemove, 
       if (cancelled) return;
       setSignedUrls(available);
       setCheckingFiles(false);
+      setCheckedFileKey(fileKey);
       onAvailableFilesChangeRef.current?.(Object.keys(available));
     })().catch(() => {
       if (cancelled) return;
       setSignedUrls({});
       setCheckingFiles(false);
+      setCheckedFileKey(fileKey);
       onAvailableFilesChangeRef.current?.([]);
     });
     return () => { cancelled = true; };
   }, [fileKey]);
 
   const availableFileIds = uniqueFileIds.filter((fileId) => Boolean(signedUrls[fileId]));
-  if (checkingFiles) return <p className="text-sm italic text-muted-foreground">Checking available attachments…</p>;
+  if (checkingFiles || checkedFileKey !== fileKey) return <p className="text-sm italic text-muted-foreground">Checking available attachments…</p>;
   if (availableFileIds.length === 0) {
     return <p className="text-sm italic text-muted-foreground">No attachments</p>;
   }

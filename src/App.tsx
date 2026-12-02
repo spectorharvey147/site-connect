@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import ThemeProvider from "@/contexts/ThemeContext";
-import { lazy, Suspense } from "react";
-import type { ReactNode } from "react";
+import { Component, lazy, Suspense } from "react";
+import type { ErrorInfo, ReactNode } from "react";
 import BrandingSync from "@/components/BrandingSync";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
@@ -49,6 +49,43 @@ function withSuspense(element: ReactNode) {
   return <Suspense fallback={<RouteLoader />}>{element}</Suspense>;
 }
 
+class ApprovalScreenBoundary extends Component<{ children: ReactNode }, { error: boolean; retryKey: number }> {
+  state = { error: false, retryKey: 0 };
+
+  static getDerivedStateFromError() {
+    return { error: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Admin approval screen failed to render:', error, info.componentStack);
+  }
+
+  retry = () => this.setState((state) => ({ error: false, retryKey: state.retryKey + 1 }));
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="mx-auto mt-8 max-w-xl rounded-xl border border-border bg-card p-6 text-center shadow-sm">
+          <h2 className="text-lg font-semibold">This approval screen could not be displayed</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Your claim data has not been changed. Try loading the screen again.</p>
+          <button type="button" className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground" onClick={this.retry}>
+            Reload approval screen
+          </button>
+        </div>
+      );
+    }
+    return <div key={this.state.retryKey}>{this.props.children}</div>;
+  }
+}
+
+function withApprovalBoundary(type: 'manager' | 'admin' | 'super-admin') {
+  return withSuspense(
+    <ApprovalScreenBoundary>
+      <ApprovalView type={type} />
+    </ApprovalScreenBoundary>,
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -68,9 +105,9 @@ const App = () => (
               <Route path="ledger" element={withSuspense(<TransactionsView />)} />
               <Route path="transactions" element={withSuspense(<TransactionsView />)} />
               <Route path="balances" element={withSuspense(<UserBalanceView />)} />
-              <Route path="manager-approval" element={withSuspense(<ApprovalView type="manager" />)} />
-              <Route path="admin-approval" element={withSuspense(<ApprovalView type="admin" />)} />
-              <Route path="final-approval" element={withSuspense(<ApprovalView type="super-admin" />)} />
+              <Route path="manager-approval" element={withApprovalBoundary('manager')} />
+              <Route path="admin-approval" element={withApprovalBoundary('admin')} />
+              <Route path="final-approval" element={withApprovalBoundary('super-admin')} />
               <Route path="accounts-processing" element={withSuspense(<AccountsProcessingView />)} />
               <Route path="accounts-sap-entry" element={withSuspense(<AccountsSapEntryView />)} />
               <Route path="accounting-setup" element={withSuspense(<AccountingSetupView />)} />

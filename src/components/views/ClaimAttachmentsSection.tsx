@@ -47,7 +47,7 @@ export default function ClaimAttachmentsSection({ claim, onRemove }: { claim: At
   ];
   const fileKey = JSON.stringify([claim.claimId, groups.map((group) => [group.key, group.fileIds])]);
   const availableByGroup = availability.fileKey === fileKey ? availability.groups : {};
-  const allGroupsChecked = groups.every((group) => Object.hasOwn(availableByGroup, group.key));
+  const allGroupsChecked = groups.every((group) => Object.prototype.hasOwnProperty.call(availableByGroup, group.key));
   const availableCount = groups.reduce((count, group) => count + (availableByGroup[group.key]?.length || 0), 0);
   const visibleGroups = allGroupsChecked
     ? groups.filter((group) => (availableByGroup[group.key] || []).length > 0)
@@ -82,7 +82,19 @@ export default function ClaimAttachmentsSection({ claim, onRemove }: { claim: At
                   {allGroupsChecked ? `${availableByGroup[group.key]?.length || 0} available` : 'Checking…'}
                 </span>
               </div>
-              <AttachmentPreview fileIds={group.fileIds} claimId={claim.claimId || ''} compact onRemove={onRemove} onAvailableFilesChange={(fileIds) => setAvailability({ fileKey, groups: { ...availableByGroup, [group.key]: fileIds } })} />
+              <AttachmentPreview
+                fileIds={group.fileIds}
+                claimId={claim.claimId || ''}
+                compact
+                onRemove={onRemove}
+                onAvailableFilesChange={(fileIds) => setAvailability((current) => ({
+                  fileKey,
+                  groups: {
+                    ...(current.fileKey === fileKey ? current.groups : {}),
+                    [group.key]: fileIds,
+                  },
+                }))}
+              />
             </div>
           ))}
         </div>

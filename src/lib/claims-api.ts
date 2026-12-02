@@ -430,15 +430,27 @@ function uniqueFileIds(fileIds?: string[]) {
 async function getAvailableClaimAttachmentFileIds(fileIds: string[]) {
   const paths = uniqueFileIds(fileIds);
   if (paths.length === 0) return [];
-  const { data, error } = await supabase.storage.from('claim-attachments').createSignedUrls(paths, 3600);
-  if (!error && data) {
-    return uniqueFileIds(data.filter((entry) => entry.path && entry.signedUrl && !entry.error).map((entry) => entry.path!));
+  let available = new Set<string>();
+  try {
+    const { data, error } = await supabase.storage.from('claim-attachments').createSignedUrls(paths, 3600);
+    if (!error && data) {
+      available = new Set(data
+        .filter((entry) => entry.path && entry.signedUrl && !entry.error)
+        .map((entry) => entry.path!));
+    }
+  } catch (error) {
+    console.warn('Batch attachment availability check failed; checking files individually:', error);
   }
-  const checked = await Promise.all(paths.map(async (path) => {
+
+  const missing = paths.filter((path) => !available.has(path));
+  const checked = await Promise.allSettled(missing.map(async (path) => {
     const result = await supabase.storage.from('claim-attachments').createSignedUrl(path, 3600);
     return !result.error && result.data?.signedUrl ? path : null;
   }));
-  return uniqueFileIds(checked.filter((path): path is string => path !== null));
+  checked.forEach((result) => {
+    if (result.status === 'fulfilled' && result.value) available.add(result.value);
+  });
+  return paths.filter((path) => available.has(path));
 }
 
 function collectClaimFileIds(claim: { fileIds?: string[]; expenses?: Array<{ attachmentIds?: string[] }> }) {

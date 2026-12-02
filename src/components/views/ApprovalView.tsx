@@ -171,6 +171,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
   const [processing, setProcessing] = useState(false);
   const [viewClaim, setViewClaim] = useState<any>(null);
   const [approveDetails, setApproveDetails] = useState<any>(null);
+  const [approveDetailsLoadError, setApproveDetailsLoadError] = useState('');
   const [savingExpenseDetails, setSavingExpenseDetails] = useState(false);
   let verifiedAmount = '';
   try { verifiedAmount = approvedRows(approveDetails?.expenses || [], rowAmounts).total.toFixed(2); } catch { /* The expense editor displays validation errors; leave approval disabled. */ }
@@ -483,13 +484,23 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
   };
 
   const handleView = async (internalId: string) => {
-    const data = await getClaimById(internalId);
-    setViewClaim(data);
+    try {
+      const data = await getClaimById(internalId);
+      if (!data) {
+        toast.error('This claim could not be found. Refresh the approval list and try again.');
+        return;
+      }
+      setViewClaim(data);
+    } catch (error) {
+      console.error('Failed to load claim details:', error);
+      toast.error('Could not load claim details. Please refresh and try again.');
+    }
   };
 
   const openApproveModal = (claim: any) => {
     setApproveModal({ claimId: claim.claimId, internalId: claim.claimIdInternal || claim.claimId });
     setApproveDetails(null);
+    setApproveDetailsLoadError('');
     setApproveDescription('');
     setRowAmounts({});
     setCorrectedSite('');
@@ -517,6 +528,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
         setRowAmounts(initialRowAmounts((details?.expenses || []) as unknown as ApprovalExpense[], details?.verifiedAmount));
       } catch (e) {
         console.error('Failed to load claim details for approval', e);
+        setApproveDetailsLoadError('Could not load this claim. Check your connection and try again.');
         setApproveDetails(null);
       }
     })();
@@ -602,10 +614,19 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
         </div>
 
         {!approveDetails ? (
-          <div className="space-y-4 rounded-xl border border-border bg-card p-5">
-            <Skeleton className="h-32 w-full" />
-            <Skeleton className="h-64 w-full" />
-          </div>
+          approveDetailsLoadError ? (
+            <div className="rounded-xl border border-border bg-card p-6 text-center shadow-sm">
+              <p className="text-sm text-muted-foreground">{approveDetailsLoadError}</p>
+              <Button className="mt-4" variant="outline" onClick={() => openApproveModal({ claimId: approveModal.claimId, claimIdInternal: approveModal.internalId })}>
+                <RefreshCw className="mr-2 h-4 w-4" /> Retry loading claim
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+              <Skeleton className="h-32 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          )
         ) : (
           <>
             <ClaimDetailsOverview claim={approveDetails} />
