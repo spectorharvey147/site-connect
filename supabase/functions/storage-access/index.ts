@@ -7,7 +7,8 @@ Deno.serve(async req => {
   const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const db = createClient(base, secret);
   try {
-    const { data: actor } = await db.rpc('app_session', { p_token: req.headers.get('x-claims-token') || '' });
+    const token = req.headers.get('x-claims-token') || '';
+    const { data: actor } = await db.rpc('app_session', { p_token: token });
     if (!actor) return json(401, 'Sign in to access files');
     const route = new URL(req.url).searchParams.get('path') || '';
     if (!route.startsWith('/object/') || route.includes('..') || route.includes('\\') || route.includes('://')) return json(400, 'Invalid storage path');
@@ -20,6 +21,9 @@ Deno.serve(async req => {
     const finance = ['Admin','Super Admin','Accounts'].includes(actor.role);
     const admin = ['Admin','Super Admin'].includes(actor.role);
     const isWrite = (operation === 'object' && ['POST','PUT','DELETE'].includes(req.method));
+    const claimReader = createClient(base, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { 'x-claims-token': token } },
+    });
     const body = req.method === 'GET' ? undefined : await req.arrayBuffer();
     const payload = req.headers.get('content-type')?.includes('application/json') && body?.byteLength ? JSON.parse(new TextDecoder().decode(body)) : {};
     let paths: string[] = [parts.join('/')];
@@ -33,6 +37,45 @@ Deno.serve(async req => {
       if (bucket === 'company-assets') { if (isWrite && !admin) return json(403, 'Admin access required'); continue; }
       if (bucket === 'user-avatars') { if (isWrite && !admin && path.split('/')[0] !== actor.email) return json(403, 'You may only edit your own image'); continue; }
       const prefix = path.split('/')[0];
+      if (bucket === 'claim-attachments' && !isWrite) {
+        const validRead = operation === 'sign' || operation === 'list'
+          ? req.method === 'POST'
+          : req.method === 'GET';
+        if (!validRead || !prefix) return json(403, 'Choose a claim before accessing files');
+
+        const byId = await claimReader.from('claims').select('claim_id').eq('claim_id', prefix).limit(1);
+        if (byId.error) throw byId.error;
+        if (byId.data.length) continue;
+
+        const byNumber = await claimReader.from('claims').select('claim_id').eq('claim_number', prefix).limit(1);
+        if (byNumber.error) throw byNumber.error;
+        if (byNumber.data.length) continue;
+
+        // A stored reference cannot grant access to another claim's folder.
+        const canonicalId = await db.from('claims').select('claim_id').eq('claim_id', prefix).limit(1);
+        if (canonicalId.error) throw canonicalId.error;
+        if (canonicalId.data.length) return json(403, 'File is outside your claim access');
+        const canonicalNumber = await db.from('claims').select('claim_id').eq('claim_number', prefix).limit(1);
+        if (canonicalNumber.error) throw canonicalNumber.error;
+        if (canonicalNumber.data.length) return json(403, 'File is outside your claim access');
+
+        if (operation !== 'list') {
+          const linked = await claimReader.from('claims').select('claim_id').contains('drive_file_ids', [path]).limit(1);
+          if (linked.error) throw linked.error;
+          if (linked.data.length) continue;
+
+          const expense = await claimReader.from('expense_items').select('claim_id').contains('attachment_ids', [path]).limit(1);
+          if (expense.error) throw expense.error;
+          if (expense.data.length) continue;
+        }
+
+        if (!/^C-\d+$/.test(prefix)) return json(403, 'File is outside your claim access');
+        const { data: owner, error } = await db.from('storage_upload_owners').select('user_email')
+          .eq('bucket', bucket).eq('prefix', prefix).maybeSingle();
+        if (error) throw error;
+        if (owner?.user_email !== actor.email) return json(403, 'File is outside your claim access');
+        continue;
+      }
       if (finance) {
         if (bucket === 'claim-attachments' && req.method === 'DELETE') {
           if (!admin) return json(403, 'Admin access required to remove claim attachments');

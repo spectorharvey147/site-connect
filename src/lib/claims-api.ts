@@ -2302,10 +2302,12 @@ export async function getClaimById(claimId: string) {
   } catch (error) {
     console.warn('Unable to list claim storage attachments:', error);
   }
-  // The database can retain paths after someone deletes the objects directly
-  // from Storage. Only sign paths returned by Storage listing so stale rows do
-  // not generate 400 responses while opening claim details.
-  const storedFileIds = await getAvailableClaimAttachmentFileIds(storageFileIds);
+  // Reviewers can access attached files from upload folders they cannot list.
+  const storedFileIds = await getAvailableClaimAttachmentFileIds([
+    ...(c.drive_file_ids || []),
+    ...rawExpenses.flatMap((expense) => expense.attachmentIds),
+    ...storageFileIds,
+  ]);
   const availableFileIds = new Set(storedFileIds);
   const availableExpenses = rawExpenses.map((expense) => ({
     ...expense,
