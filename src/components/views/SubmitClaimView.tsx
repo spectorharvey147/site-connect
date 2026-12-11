@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ChevronDown, ChevronRight, PlusCircle, Trash2, Send, Loader2, ClipboardCheck, CircleCheck, CircleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, PlusCircle, Trash2, Send, Loader2, ClipboardCheck, CircleCheck, CircleAlert, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import FileUpload, { FileUploadHandle } from '@/components/views/FileUpload';
 import RupeeIcon from '@/components/icons/RupeeIcon';
@@ -15,6 +15,7 @@ import { localIsoDate } from '@/lib/claim-validation';
 import { getProjectWorks, resolveClaimWork, type ProjectWork } from '@/lib/accounting-api';
 import { supabase } from '@/integrations/supabase/client';
 import { sha256ContentFingerprint } from '@/lib/claim-attachments';
+import { deleteClaimDraft, readClaimDraft, saveClaimDraft } from '@/lib/claim-drafts';
 
 interface ExpenseRow {
   id: string;
@@ -25,6 +26,18 @@ interface ExpenseRow {
   amountWithBill: number;
   amountWithoutBill: number;
   attachmentIds: string[];
+}
+
+interface ClaimDraft {
+  site: string;
+  workId: string;
+  customerName: string;
+  tempClaimId: string;
+  expenses: ExpenseRow[];
+  rowFiles: Record<string, File[]>;
+  generalFiles: File[];
+  existingFileIds: string[];
+  activeExpenseId: string;
 }
 
 function emptyExpenseRow(): ExpenseRow {
@@ -70,7 +83,13 @@ export default function SubmitClaimView() {
   const [fileUploadKey, setFileUploadKey] = useState(0);
   const [editingClaim, setEditingClaim] = useState<any>(null);
   const [existingFileIds, setExistingFileIds] = useState<string[]>([]);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState<ClaimDraft>();
+  const [draftLoadedKey, setDraftLoadedKey] = useState('');
+  const [restoreMobile, setRestoreMobile] = useState(false);
   const editClaimId = searchParams.get('editClaim');
+  const draftKey = user ? JSON.stringify([user.email.trim().toLowerCase(), editClaimId]) : '';
+  const draftLoading = Boolean(draftKey && draftLoadedKey !== draftKey);
   const today = localIsoDate();
 
   const uniqueFileIds = (fileIds: string[]) => [...new Set(fileIds.map((fileId) => String(fileId || '').trim()).filter(Boolean))];
@@ -132,6 +151,31 @@ export default function SubmitClaimView() {
       cancelled = true;
     };
   }, [editClaimId, navigate, user]);
+
+  useEffect(() => {
+    if (!draftKey || (editClaimId && (!editingClaim || loading))) return;
+    if (draftLoadedKey === draftKey) return;
+    let cancelled = false;
+    readClaimDraft<ClaimDraft>(draftKey).then((draft) => {
+      if (cancelled || !draft) return;
+      setRestoredDraft(draft);
+      setRestoreMobile(window.matchMedia('(max-width: 767px)').matches);
+      setSite(draft.site);
+      setWorkId(draft.workId);
+      setCustomerName(draft.customerName);
+      setExpenses(draft.expenses);
+      setActiveExpenseId(draft.activeExpenseId);
+      setTempClaimId(draft.tempClaimId);
+      setExistingFileIds(draft.existingFileIds);
+      setFileUploadKey((previous) => previous + 1);
+      toast.info('Draft restored from this device.');
+    }).catch(() => {
+      if (!cancelled) toast.error('Could not load the saved draft.');
+    }).finally(() => {
+      if (!cancelled) setDraftLoadedKey(draftKey);
+    });
+    return () => { cancelled = true; };
+  }, [draftKey, draftLoadedKey, editClaimId, editingClaim, loading]);
 
   const selectedProject = dropdown.projects.find((project: any) => project.name === site);
   const projectWorks = works.filter(w => w.active && w.project_id === selectedProject?.id);
@@ -221,17 +265,17 @@ export default function SubmitClaimView() {
   const requiredBillRows = expenses.filter((expense) => (expense.amountWithBill || 0) > 0).length;
   const claimDetailsReady = Boolean(site && selectedWork) && completeExpenseRows === expenses.length && grandTotal > 0;
 
-  useEffect(() => {
-    if (editingClaim) return;
+  const changeCustomer = (nextCustomer: string) => {
+    setCustomerName(nextCustomer);
     setExpenses((prev) => prev.map((expense) => ({ ...expense, projectCode: '' })));
-    const customers = dropdown.projects.find((project: any) => project.name === site)?.customerNames || [];
-    setCustomerName(customers.length === 1 ? customers[0] : '');
-  }, [site, editingClaim, dropdown.projects]);
+  };
 
-  useEffect(() => {
-    if (editingClaim) return;
-    setExpenses((prev) => prev.map((expense) => ({ ...expense, projectCode: '' })));
-  }, [customerName, editingClaim]);
+  const changeSite = (nextSite: string) => {
+    setSite(nextSite);
+    setWorkId('');
+    const customers = dropdown.projects.find((project: any) => project.name === nextSite)?.customerNames || [];
+    changeCustomer(customers.length === 1 ? customers[0] : '');
+  };
 
   useEffect(() => {
     const focusId = pendingExpenseFocusRef.current;
@@ -241,8 +285,30 @@ export default function SubmitClaimView() {
     pendingExpenseFocusRef.current = null;
   }, [expenses, activeExpenseId]);
 
+  const handleSaveDraft = async () => {
+    if (!draftKey || draftLoading || savingDraft || loading) return;
+    setSavingDraft(true);
+    try {
+      const rowFiles = Object.fromEntries(expenses.map(({ id }) => [id, [
+        ...(mobileRowFileUploadRefs.current[id]?.getDraftFiles() || []),
+        ...(desktopRowFileUploadRefs.current[id]?.getDraftFiles() || []),
+      ]]));
+      const generalFiles = fileUploadRef.current?.getDraftFiles() || [];
+      await saveClaimDraft<ClaimDraft>(draftKey, {
+        site, workId, customerName, tempClaimId, expenses, rowFiles,
+        generalFiles, existingFileIds, activeExpenseId,
+      });
+      toast.success('Draft saved on this device.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save the draft on this device.');
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (draftLoading || savingDraft || loading) return;
     if (!site) {
       toast.error('Please select a project site');
       return;
@@ -352,6 +418,10 @@ export default function SubmitClaimView() {
 
       if (result.ok) {
         toast.success(result.message);
+        if (draftKey) {
+          await deleteClaimDraft(draftKey).catch(() => toast.error('Claim submitted, but the local draft could not be removed.'));
+        }
+        setRestoredDraft(undefined);
         setSite('');
         setWorkId('');
         setCustomerName('');
@@ -374,12 +444,12 @@ export default function SubmitClaimView() {
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20 md:pb-0">
       {balance !== null && (
-        <div className="glass-card mb-4 flex flex-col justify-between gap-3 border-l-4 border-l-primary p-3 sm:flex-row sm:items-center sm:p-4">
-          <div className="flex items-center gap-3">
-            <RupeeIcon className="h-6 w-6 flex-shrink-0 text-primary" />
+        <div className="glass-card mb-3 flex flex-col justify-between gap-2 border-l-4 border-l-primary p-2.5 sm:flex-row sm:items-center sm:p-3">
+          <div className="flex items-center gap-2.5">
+            <RupeeIcon className="h-5 w-5 flex-shrink-0 text-primary" />
             <div>
-              <p className="text-xs text-muted-foreground sm:text-sm">Available Balance</p>
-              <p className="text-xl font-bold text-primary sm:text-2xl">Rs. {balance.toFixed(2)}</p>
+              <p className="text-xs text-muted-foreground">Available Balance</p>
+              <p className="text-lg font-bold leading-tight text-primary sm:text-xl">Rs. {balance.toFixed(2)}</p>
             </div>
           </div>
           {grandTotal > 0 && (
@@ -393,31 +463,32 @@ export default function SubmitClaimView() {
         </div>
       )}
 
-      <div className="glass-card p-4 sm:p-6">
+      <div className="glass-card p-3 sm:p-4">
         <h2 className="mb-1 flex flex-wrap items-center gap-2 text-lg font-bold sm:text-xl">
           <Send className="h-5 w-5 text-primary" /> {editingClaim ? 'Resubmit Rejected Claim' : 'New Claim Submission'}
           {editingClaim && <span className="text-sm font-normal text-muted-foreground">Editing rejected claim {editingClaim.claimId}</span>}
         </h2>
-        <p className="mb-4 text-sm text-muted-foreground">Complete the claim information, add expense rows and attach supporting bills before submitting.</p>
+        <p className="mb-3 text-sm text-muted-foreground">Complete the claim information, add expense rows and attach supporting bills before submitting.</p>
         {editingClaim?.rejectionReason && (
           <div className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
             <strong>Required changes:</strong> {editingClaim.rejectionReason}
           </div>
         )}
         <form onSubmit={handleSubmit}>
+          <fieldset disabled={draftLoading || savingDraft || loading} className="min-w-0">
           <div className="mb-3 flex items-center gap-3">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
             <div><h3 className="text-sm font-semibold sm:text-base">Claim information</h3><p className="text-xs text-muted-foreground">Employee, project site and customer</p></div>
           </div>
           <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="space-y-2">
-              <Label htmlFor="claim-submitter-name">Name</Label>
-              <Input id="claim-submitter-name" value={user?.name || ''} readOnly className="bg-muted" />
+              <Label>Name</Label>
+              <Input value={user?.name || ''} readOnly className="bg-muted" />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="claim-project-site">Project Site</Label>
-              <Select value={site} onValueChange={setSite}>
-                <SelectTrigger id="claim-project-site"><SelectValue placeholder="Select project site" /></SelectTrigger>
+              <Label>Project Site</Label>
+              <Select value={site} onValueChange={changeSite}>
+                <SelectTrigger><SelectValue placeholder="Select project site" /></SelectTrigger>
                 <SelectContent>
                   {dropdown.projects.map((project: any) => (
                     <SelectItem key={project.name} value={project.name}>{project.name} {project.code ? `(${project.code})` : ''}</SelectItem>
@@ -426,10 +497,10 @@ export default function SubmitClaimView() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="claim-customer-name">Customer Name</Label>
+              <Label>Customer Name</Label>
               {projectCustomers.length > 1 ? (
-                <Select value={customerName} onValueChange={setCustomerName} disabled={!site}>
-                  <SelectTrigger id="claim-customer-name"><SelectValue placeholder="Select customer" /></SelectTrigger>
+                <Select value={customerName} onValueChange={changeCustomer} disabled={!site}>
+                  <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
                   <SelectContent>
                     {projectCustomers.map((customer: string) => (
                       <SelectItem key={customer} value={customer}>{customer}</SelectItem>
@@ -438,7 +509,6 @@ export default function SubmitClaimView() {
                 </Select>
               ) : (
                 <Input
-                  id="claim-customer-name"
                   value={customerName || (site ? 'No customer mapped' : '')}
                   readOnly
                   className="bg-muted"
@@ -506,9 +576,9 @@ export default function SubmitClaimView() {
                   <div className={isActive ? 'space-y-3' : 'hidden'}>
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor={`expense-${expense.id}-category`}>Category</Label>
+                          <Label className="text-xs">Category</Label>
                           <Select value={expense.category} onValueChange={(value) => updateRow(expense.id, 'category', value)}>
-                            <SelectTrigger id={`expense-${expense.id}-category`}><SelectValue placeholder="Select" /></SelectTrigger>
+                            <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
                             <SelectContent>
                               {dropdown.categories.map((category: string) => (
                                 <SelectItem key={category} value={category}>{category}</SelectItem>
@@ -517,18 +587,18 @@ export default function SubmitClaimView() {
                           </Select>
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor={`expense-${expense.id}-date`}>Date</Label>
-                          <Input id={`expense-${expense.id}-date`} type="date" max={today} value={expense.claimDate} onChange={e => updateRow(expense.id, 'claimDate', e.target.value)} />
+                          <Label className="text-xs">Date</Label>
+                          <Input type="date" max={today} value={expense.claimDate} onChange={e => updateRow(expense.id, 'claimDate', e.target.value)} />
                         </div>
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs" htmlFor={`expense-${expense.id}-project-code`}>Project Code</Label>
+                        <Label className="text-xs">Project Code</Label>
                         <Select
                           value={expense.projectCode}
                           onValueChange={(value) => updateRow(expense.id, 'projectCode', value)}
                           disabled={!site || !expense.category}
                         >
-                          <SelectTrigger id={`expense-${expense.id}-project-code`}>
+                          <SelectTrigger>
                             <SelectValue placeholder={!site ? 'Select site first' : !expense.category ? 'Select category first' : 'Select code'} />
                           </SelectTrigger>
                           <SelectContent>
@@ -542,14 +612,13 @@ export default function SubmitClaimView() {
                         <p className="text-xs text-muted-foreground">Cost codes now follow the selected expense category automatically.</p>
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs" htmlFor={`expense-${expense.id}-description`}>Description</Label>
-                        <Input id={`expense-${expense.id}-description`} value={expense.description} onChange={e => updateRow(expense.id, 'description', e.target.value)} placeholder="Enter description" />
+                        <Label className="text-xs">Description</Label>
+                        <Input value={expense.description} onChange={e => updateRow(expense.id, 'description', e.target.value)} placeholder="Enter description" />
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor={`expense-${expense.id}-with-bill`}>With Bill (Rs.)</Label>
+                          <Label className="text-xs">With Bill (Rs.)</Label>
                           <Input
-                            id={`expense-${expense.id}-with-bill`}
                             type="text"
                             inputMode="decimal"
                             pattern="[0-9]*[.]?[0-9]*"
@@ -559,9 +628,8 @@ export default function SubmitClaimView() {
                           />
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor={`expense-${expense.id}-without-bill`}>Without Bill (Rs.)</Label>
+                          <Label className="text-xs">Without Bill (Rs.)</Label>
                           <Input
-                            id={`expense-${expense.id}-without-bill`}
                             type="text"
                             inputMode="decimal"
                             pattern="[0-9]*[.]?[0-9]*"
@@ -582,7 +650,9 @@ export default function SubmitClaimView() {
                             {expense.attachmentIds.length > 0 && <p className="text-xs text-muted-foreground">{expense.attachmentIds.length} saved</p>}
                           </div>
                           <FileUpload
+                            key={fileUploadKey}
                             ref={(node) => { mobileRowFileUploadRefs.current[expense.id] = node; }}
+                            initialFiles={restoreMobile ? restoredDraft?.rowFiles[expense.id] : undefined}
                             claimId={`${tempClaimId}/expense-${idx + 1}`}
                             maxFiles={5}
                             maxSizeMB={5}
@@ -644,7 +714,7 @@ export default function SubmitClaimView() {
                       <td className="p-2 text-muted-foreground">{idx + 1}</td>
                       <td className="p-2">
                         <Select value={expense.category} onValueChange={(value) => updateRow(expense.id, 'category', value)}>
-                          <SelectTrigger className="h-10 text-sm" aria-label={`Expense ${idx + 1} category`}><SelectValue placeholder="Category" /></SelectTrigger>
+                          <SelectTrigger className="h-10 text-sm"><SelectValue placeholder="Category" /></SelectTrigger>
                           <SelectContent>
                             {dropdown.categories.map((category: string) => (
                               <SelectItem key={category} value={category}>{category}</SelectItem>
@@ -658,7 +728,7 @@ export default function SubmitClaimView() {
                           onValueChange={(value) => updateRow(expense.id, 'projectCode', value)}
                           disabled={!site || !expense.category}
                         >
-                          <SelectTrigger className="h-10 text-sm" aria-label={`Expense ${idx + 1} project code`}>
+                          <SelectTrigger className="h-10 text-sm">
                             <SelectValue placeholder={!site ? 'Site first' : !expense.category ? 'Category first' : 'Code'} />
                           </SelectTrigger>
                           <SelectContent>
@@ -671,10 +741,10 @@ export default function SubmitClaimView() {
                         </Select>
                       </td>
                       <td className="p-2">
-                        <Input aria-label={`Expense ${idx + 1} date`} type="date" max={today} className="h-10 text-sm" value={expense.claimDate} onChange={e => updateRow(expense.id, 'claimDate', e.target.value)} />
+                        <Input type="date" max={today} className="h-10 text-sm" value={expense.claimDate} onChange={e => updateRow(expense.id, 'claimDate', e.target.value)} />
                       </td>
                       <td className="p-2">
-                        <Input aria-label={`Expense ${idx + 1} description`} className="h-10 text-sm" value={expense.description} onChange={e => updateRow(expense.id, 'description', e.target.value)} placeholder="Description" />
+                        <Input className="h-10 text-sm" value={expense.description} onChange={e => updateRow(expense.id, 'description', e.target.value)} placeholder="Description" />
                       </td>
                       <td className="p-2">
                         <Input
@@ -682,7 +752,6 @@ export default function SubmitClaimView() {
                           inputMode="decimal"
                           pattern="[0-9]*[.]?[0-9]*"
                           className="h-10 text-right text-sm"
-                          aria-label={`Expense ${idx + 1} with bill amount`}
                           value={expense.amountWithBill || ''}
                           onChange={e => updateRow(expense.id, 'amountWithBill', parseAmountInput(e.target.value))}
                           placeholder="0.00"
@@ -694,7 +763,6 @@ export default function SubmitClaimView() {
                           inputMode="decimal"
                           pattern="[0-9]*[.]?[0-9]*"
                           className="h-10 text-right text-sm"
-                          aria-label={`Expense ${idx + 1} without bill amount`}
                           value={expense.amountWithoutBill || ''}
                           onChange={e => updateRow(expense.id, 'amountWithoutBill', parseAmountInput(e.target.value))}
                           placeholder="0.00"
@@ -703,7 +771,9 @@ export default function SubmitClaimView() {
                       <td className="w-16 p-2 text-center">
                         <div className="flex justify-center">
                           <FileUpload
+                            key={fileUploadKey}
                             ref={(node) => { desktopRowFileUploadRefs.current[expense.id] = node; }}
+                            initialFiles={!restoreMobile ? restoredDraft?.rowFiles[expense.id] : undefined}
                             claimId={`${tempClaimId}/expense-${idx + 1}`}
                             maxFiles={5}
                             maxSizeMB={5}
@@ -763,6 +833,7 @@ export default function SubmitClaimView() {
             <FileUpload
               ref={fileUploadRef}
               key={fileUploadKey}
+              initialFiles={restoredDraft?.generalFiles}
               claimId={tempClaimId}
               maxFiles={10}
               maxSizeMB={5}
@@ -787,11 +858,18 @@ export default function SubmitClaimView() {
               <span>{claimDetailsReady ? `Claim details are complete. Confirm bills are attached for all ${requiredBillRows} with-bill row${requiredBillRows === 1 ? '' : 's'}.` : `${completeExpenseRows} of ${expenses.length} expense rows are complete. Select a site and finish every expense row.`}</span>
             </div>
 
-            <Button type="submit" className="w-full gradient-primary text-base text-primary-foreground sm:text-sm" disabled={loading}>
-              {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              {loading ? 'Uploading and submitting...' : editingClaim ? 'Resubmit Claim' : 'Submit Claim'}
-            </Button>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button type="button" variant="outline" onClick={() => void handleSaveDraft()} disabled={!draftKey || draftLoading || savingDraft || loading}>
+                {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                {savingDraft ? 'Saving draft...' : 'Save Draft'}
+              </Button>
+              <Button type="submit" className="w-full gradient-primary text-base text-primary-foreground sm:text-sm" disabled={draftLoading || savingDraft || loading}>
+                {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                {loading ? 'Uploading and submitting...' : editingClaim ? 'Resubmit Claim' : 'Submit Claim'}
+              </Button>
+            </div>
           </div>
+          </fieldset>
         </form>
       </div>
     </div>

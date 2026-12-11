@@ -16,6 +16,7 @@ let lastUploadTimestamp = 0;
 
 interface FileUploadProps {
   claimId: string;
+  initialFiles?: File[];
   onFilesUploaded?: (fileIds: string[]) => void;
   maxFiles?: number;
   maxSizeMB?: number;
@@ -25,6 +26,7 @@ interface FileUploadProps {
 export interface FileUploadHandle {
   uploadAll: (canonicalFiles?: Map<string, string>) => Promise<string[]>;
   getFileCount: () => number;
+  getDraftFiles: () => File[];
 }
 
 interface PendingFile {
@@ -36,8 +38,10 @@ interface PendingFile {
 }
 
 const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
-  ({ claimId, onFilesUploaded, maxFiles = 10, maxSizeMB = 5, compact = false }, ref) => {
-    const [files, setFiles] = useState<PendingFile[]>([]);
+  ({ claimId, initialFiles, onFilesUploaded, maxFiles = 10, maxSizeMB = 5, compact = false }, ref) => {
+    const [files, setFiles] = useState<PendingFile[]>(() => (initialFiles || []).map((file) => ({
+      file, uploading: false, uploaded: false,
+    })));
     const [uploading, setUploading] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -258,6 +262,10 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
     useImperativeHandle(ref, () => ({
       uploadAll,
       getFileCount: () => files.length,
+      getDraftFiles: () => {
+        if (processing || uploading) throw new Error('Wait for attachments to finish processing before saving the draft.');
+        return files.map(({ file }) => file);
+      },
     }));
 
     const controls = (

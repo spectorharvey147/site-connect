@@ -61,7 +61,7 @@ export default function MobileBottomNav({ activeView, onNavigate }: MobileBottom
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom,0px)] pt-2 backdrop-blur-xl shadow-lg md:hidden">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom,0px)] pt-2 backdrop-blur-xl shadow-lg lg:hidden">
       <div className="relative flex h-20 select-none items-end justify-around">
         {sideNavItems.slice(0, 2).map((item) => {
           const Icon = item.icon;

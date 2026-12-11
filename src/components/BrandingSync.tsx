@@ -17,7 +17,7 @@ export default function BrandingSync() {
   useEffect(() => {
     getCompanySettings()
       .then((settings) => {
-        const companyName = settings?.company_name || 'ClaimFlow Pro';
+        const companyName = settings?.company_name || 'Irrigation Products International Pvt Ltd';
         const subtitle = settings?.company_subtitle || 'Claims Management System';
         const logoUrl = settings?.logo_url || '/ipi-logo.jpg';
 
@@ -25,7 +25,7 @@ export default function BrandingSync() {
         setFavicon(logoUrl);
       })
       .catch(() => {
-        document.title = 'ClaimFlow Pro | Claims Management System';
+        document.title = 'Irrigation Products International Pvt Ltd | Claims Management System';
         setFavicon('/ipi-logo.jpg');
       });
   }, []);

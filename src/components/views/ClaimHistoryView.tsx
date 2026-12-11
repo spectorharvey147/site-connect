@@ -194,13 +194,13 @@ function generateClaimPDFHtml(claims: any[], companySettings: any, users: any[] 
   th, td { border: 1px solid #d1d5db; padding: 6px 8px; text-align: left; vertical-align: top; }
   th { background: #f5f5f5; font-weight: bold; }
   .text-right { text-align: right; }
-  h1 { color: #2563eb; font-size: 18px; line-height:1.2; margin: 0; overflow-wrap:anywhere; }
+  h1 { color: #4169e1; font-size: 18px; line-height:1.2; margin: 0; overflow-wrap:anywhere; }
   h2 { margin:0; font-size:13px; }
   .logo-frame { width:70px; min-height:58px; display:flex; align-items:center; justify-content:center; border:1px solid #e5e7eb; background:#fff; padding:4px; }
   .logo-placeholder { color:#9ca3af; font-size:10px; text-transform:uppercase; }
-  a { color:#2563eb; text-decoration:none; }
+  a { color:#4169e1; text-decoration:none; }
   .logo { max-height:56px; max-width:64px; width:auto; height:auto; object-fit:contain; }
-  .header { display: grid; grid-template-columns:78px minmax(0, 1fr); align-items: center; gap: 14px; border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-bottom: 14px; }
+  .header { display: grid; grid-template-columns:78px minmax(0, 1fr); align-items: center; gap: 14px; border-bottom: 2px solid #4169e1; padding-bottom: 10px; margin-bottom: 14px; }
   .company-meta { min-width:0; }
   .meta-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:12px 0; }
   .meta-grid div { border:1px solid #e5e7eb; background:#f8fafc; padding:8px; border-radius:4px; }
@@ -402,10 +402,10 @@ export default function ClaimHistoryView() {
   ) : undefined;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 space-y-4 duration-500">
-      <div className="glass-card p-4">
-        <h3 className="mb-3 flex items-center gap-2 font-semibold"><Filter className="h-4 w-4" /> Filters</h3>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+    <div className="animate-in fade-in slide-in-from-bottom-4 space-y-3 duration-500">
+      <div className="glass-card p-3">
+        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Filter className="h-4 w-4" /> Filters</h3>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
           {canViewUserColumn && (
             <div>
               <Label className="text-xs">User</Label>

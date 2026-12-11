@@ -245,8 +245,8 @@ const demoProjectCodes: ProjectCodeOption[] = [
 ];
 
 const demoCompanySettings = {
-  company_name: 'Site Connect Demo',
-  company_subtitle: 'Claims and Finance Management',
+  company_name: 'Irrigation Products International Pvt Ltd',
+  company_subtitle: 'Claims Management System',
   logo_url: '/ipi-logo.jpg',
   support_email: 'support@siteconnect.demo',
   website: window.location.origin,
@@ -3350,6 +3350,14 @@ export async function getAuditLogs() {
 }
 
 // ============= DASHBOARD CHART DATA =============
+function rollingDashboardMonths(now = new Date()) {
+  return Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    return { key, month: date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }), withBill: 0, withoutBill: 0, total: 0, count: 0 };
+  });
+}
+
 export async function getDashboardChartData(userEmail: string, userRole: string) {
   if (isDemoEmail(userEmail)) {
     const claims = visibleDemoClaims(userEmail, userRole);
@@ -3361,12 +3369,18 @@ export async function getDashboardChartData(userEmail: string, userRole: string)
       return acc;
     }, {});
 
+    const monthly = rollingDashboardMonths();
+    const sampleWithBill = [18000, 24000, 21000, 32000, 41000, 65000];
+    const sampleWithoutBill = [2500, 3200, 2800, 3600, 3100, 4200];
+    monthly.forEach((month, index) => {
+      month.withBill = sampleWithBill[index];
+      month.withoutBill = sampleWithoutBill[index];
+      month.total = month.withBill + month.withoutBill;
+      month.count = index === monthly.length - 1 ? claims.length : 3 + index;
+    });
+
     return {
-      monthly: [
-        { month: 'Jan 26', withBill: 18000, withoutBill: 2500, total: 20500, count: 3 },
-        { month: 'Feb 26', withBill: 24000, withoutBill: 3200, total: 27200, count: 4 },
-        { month: 'Mar 26', withBill: 65000, withoutBill: 4200, total: 69200, count: claims.length },
-      ],
+      monthly,
       byCategory: Object.entries(catMap).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
       byStatus: Object.entries(claims.reduce<Record<string, number>>((acc, claim) => {
         acc[claim.status] = (acc[claim.status] || 0) + 1;
@@ -3381,29 +3395,25 @@ export async function getDashboardChartData(userEmail: string, userRole: string)
     role,
     'claim_id,created_at,total_with_bill,total_without_bill,status'
   );
-  if (claims.length === 0) return { monthly: [], byCategory: [], byStatus: [] };
-
-  // Monthly trend: show only months that actually have claims, capped to the latest 6.
-  // This keeps new deployments from showing a mostly empty chart.
-  const monthMap: Record<string, { month: string; withBill: number; withoutBill: number; total: number; count: number }> = {};
-  const monthOrder: string[] = [];
+  const monthly = rollingDashboardMonths();
+  const monthMap = new Map(monthly.map((month) => [month.key, month]));
+  if (claims.length === 0) return { monthly, byCategory: [], byStatus: [] };
 
   // By status
   const statusCount: Record<string, number> = {};
   
   for (const c of claims as any[]) {
     const d = new Date(c.created_at);
-    const key = d.toLocaleString('en-IN', { month: 'short', year: '2-digit' });
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const wb = parseFloat(c.total_with_bill || 0);
     const wob = parseFloat(c.total_without_bill || 0);
-    if (!monthMap[key]) {
-      monthMap[key] = { month: key, withBill: 0, withoutBill: 0, total: 0, count: 0 };
-      monthOrder.push(key);
+    const month = monthMap.get(key);
+    if (month) {
+      month.withBill += wb;
+      month.withoutBill += wob;
+      month.total += wb + wob;
+      month.count++;
     }
-    monthMap[key].withBill += wb;
-    monthMap[key].withoutBill += wob;
-    monthMap[key].total += wb + wob;
-    monthMap[key].count++;
     const status = c.status || 'Unknown';
     statusCount[status] = (statusCount[status] || 0) + 1;
   }
@@ -3422,7 +3432,7 @@ export async function getDashboardChartData(userEmail: string, userRole: string)
   }
 
   return {
-    monthly: monthOrder.slice(-6).map((key) => monthMap[key]),
+    monthly,
     byCategory: Object.entries(catMap).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8),
     byStatus: Object.entries(statusCount).map(([name, value]) => ({ name, value })),
   };
