@@ -21,7 +21,7 @@ function formatHeaderDateTime(date: Date) {
 export default function AppHeader() {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useTheme();
-  const [brand, setBrand] = useState({ name: 'ClaimFlow Pro', subtitle: 'Claims Management System', logo: '/ipi-logo.jpg' });
+  const [brand, setBrand] = useState({ name: 'Irrigation Products International Pvt Ltd', subtitle: 'Claims Management System', logo: '/ipi-logo.jpg' });
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export default function AppHeader() {
       .then((settings) => {
         if (!settings) return;
         setBrand({
-          name: settings.company_name || 'ClaimFlow Pro',
+          name: settings.company_name || 'Irrigation Products International Pvt Ltd',
           subtitle: settings.company_subtitle || 'Claims Management System',
           logo: settings.logo_url || '/ipi-logo.jpg',
         });
@@ -43,12 +43,12 @@ export default function AppHeader() {
   }, []);
 
   return (
-    <header className="glass-card sticky top-0 z-40 mx-3 mb-4 mt-[env(safe-area-inset-top,12px)] flex select-none items-center justify-between bg-card/95 px-3 py-3 backdrop-blur-md sm:mx-4 sm:mb-6 sm:mt-4 sm:px-6 sm:py-4">
+    <header className="glass-card sticky top-0 z-40 mx-2 mb-2 mt-[env(safe-area-inset-top,8px)] flex select-none items-center justify-between bg-card/95 px-3 py-2 backdrop-blur-md sm:mx-3 sm:mb-3 sm:mt-2 sm:px-4 sm:py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <img
           src={brand.logo}
           alt={brand.name}
-          className="h-10 w-10 flex-shrink-0 rounded-md border border-border bg-white p-1 object-contain"
+          className="h-9 w-9 flex-shrink-0 rounded-md border border-border bg-white p-1 object-contain"
         />
         <div className="min-w-0">
           <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm font-bold text-foreground sm:text-lg">
@@ -72,7 +72,7 @@ export default function AppHeader() {
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
         <div className="hidden items-center gap-2 sm:flex">
-          <Avatar className="h-8 w-8 border border-border">
+          <Avatar className="h-7 w-7 border border-border">
             {user?.profile_picture_url ? (
               <AvatarImage src={user.profile_picture_url} alt={user.name} />
             ) : (

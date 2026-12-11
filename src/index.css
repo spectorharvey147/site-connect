@@ -11,46 +11,47 @@
     --safe-area-left: env(safe-area-inset-left, 0px);
     --safe-area-right: env(safe-area-inset-right, 0px);
 
-    /* Premium SaaS Color Palette — Light Mode */
+    /* Royal blue, emerald and white brand palette — Light Mode */
     --background: 0 0% 100%;
-    --foreground: 222 84% 5%;
+    --foreground: 222 28% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 84% 5%;
+    --card-foreground: 222 28% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 84% 5%;
+    --popover-foreground: 222 28% 12%;
 
-    /* Modern indigo/blue primary accent */
-    --primary: 217 91% 60%;
+    /* Royal blue primary */
+    --primary: 225 73% 57%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 215 98% 61%;
+    /* Emerald green secondary */
+    --secondary: 160 84% 32%;
     --secondary-foreground: 0 0% 100%;
 
     /* Refined neutral palette */
-    --muted: 220 14% 96%;
+    --muted: 220 20% 97%;
     --muted-foreground: 220 9% 46%;
 
-    --accent: 217 91% 60%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 152 76% 94%;
+    --accent-foreground: 160 84% 25%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 45%;
+    --success: 160 84% 32%;
     --success-foreground: 0 0% 100%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --info: 217 91% 60%;
+    --info: 225 73% 57%;
     --info-foreground: 0 0% 100%;
 
     /* Refined borders for clean minimalist look */
     --border: 220 13% 91%;
     --input: 220 13% 91%;
-    --ring: 217 91% 60%;
+    --ring: 225 73% 57%;
 
     /* Modern radius — 8px (0.5rem) for clean lines */
     --radius: 0.5rem;
@@ -59,8 +60,8 @@
     --sidebar-expanded: 280px;
 
     /* Premium gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(217 91% 60%) 0%, hsl(215 98% 61%) 100%);
-    --gradient-success: linear-gradient(135deg, hsl(142 71% 45%) 0%, hsl(158 64% 38%) 100%);
+    --gradient-primary: linear-gradient(135deg, hsl(225 73% 50%) 0%, hsl(225 73% 62%) 100%);
+    --gradient-success: linear-gradient(135deg, hsl(160 84% 32%) 0%, hsl(153 72% 39%) 100%);
     --gradient-danger: linear-gradient(135deg, hsl(0 84% 60%) 0%, hsl(0 86% 67%) 100%);
     --gradient-warning: linear-gradient(135deg, hsl(38 92% 50%) 0%, hsl(45 93% 56%) 100%);
 
@@ -71,14 +72,14 @@
     --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
     --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 
-    --sidebar-background: 217 32% 17%;
-    --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 217 91% 60%;
+    --sidebar-background: 225 68% 36%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 160 84% 32%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 217 32% 24%;
-    --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 217 32% 24%;
-    --sidebar-ring: 217 91% 60%;
+    --sidebar-accent: 225 58% 43%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 225 55% 43%;
+    --sidebar-ring: 153 72% 45%;
   }
 
   /* Dark Mode — Premium and elegant */
@@ -92,42 +93,42 @@
     --popover: 228 16% 12%;
     --popover-foreground: 0 0% 98%;
 
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 84% 5%;
+    --primary: 225 73% 62%;
+    --primary-foreground: 222 28% 12%;
 
-    --secondary: 215 98% 61%;
-    --secondary-foreground: 222 84% 5%;
+    --secondary: 153 72% 39%;
+    --secondary-foreground: 0 0% 100%;
 
     --muted: 228 12% 22%;
     --muted-foreground: 220 9% 66%;
 
-    --accent: 228 12% 22%;
+    --accent: 160 32% 19%;
     --accent-foreground: 0 0% 98%;
 
     --destructive: 0 63% 31%;
     --destructive-foreground: 0 0% 98%;
 
-    --success: 142 57% 40%;
+    --success: 153 72% 39%;
     --success-foreground: 0 0% 98%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --info: 217 91% 60%;
+    --info: 225 73% 62%;
     --info-foreground: 0 0% 100%;
 
     --border: 228 12% 22%;
     --input: 228 12% 22%;
-    --ring: 217 91% 60%;
+    --ring: 225 73% 62%;
 
-    --sidebar-background: 217 32% 11%;
+    --sidebar-background: 225 55% 17%;
     --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 217 91% 60%;
+    --sidebar-primary: 153 72% 39%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 228 16% 20%;
+    --sidebar-accent: 225 45% 24%;
     --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 228 16% 20%;
-    --sidebar-ring: 217 91% 60%;
+    --sidebar-border: 225 40% 25%;
+    --sidebar-ring: 153 72% 39%;
   }
 }
 
@@ -195,6 +196,35 @@
 }
 
 @layer components {
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  thead tr {
+    background: hsl(var(--muted) / 0.55);
+  }
+
+  th {
+    color: hsl(var(--muted-foreground));
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    transition: background-color 160ms ease;
+  }
+
+  tbody tr:hover {
+    background: hsl(var(--primary) / 0.035);
+  }
+
+  td {
+    vertical-align: middle;
+  }
+
   /* Premium gradient utilities */
   .gradient-primary {
     background: var(--gradient-primary);
@@ -221,48 +251,48 @@
 
   /* Modern card system */
   .card-base {
-    @apply rounded-lg border border-border/40 bg-card/50 backdrop-blur-sm transition-all duration-200;
-    box-shadow: var(--shadow-xs);
+    @apply rounded-xl border border-primary/10 bg-card transition-all duration-200;
+    box-shadow: 0 2px 10px rgba(30, 64, 175, 0.05);
   }
 
   .card-base:hover {
-    @apply border-border/60 bg-card/70;
-    box-shadow: var(--shadow-sm);
+    @apply border-primary/20 bg-card;
+    box-shadow: 0 6px 18px rgba(30, 64, 175, 0.09);
   }
 
   .card-elevated {
-    @apply rounded-lg border border-border/40 bg-card backdrop-blur-sm transition-all duration-200;
-    box-shadow: var(--shadow-md);
+    @apply rounded-xl border border-primary/10 bg-card transition-all duration-200;
+    box-shadow: 0 2px 10px rgba(30, 64, 175, 0.07);
   }
 
   .card-elevated:hover {
-    @apply border-border/60;
-    box-shadow: var(--shadow-lg);
+    @apply border-primary/20;
+    box-shadow: 0 8px 20px rgba(30, 64, 175, 0.11);
   }
 
   .glass-card {
-    @apply rounded-lg border border-border/40 bg-card/50 backdrop-blur-sm transition-all duration-200;
-    box-shadow: var(--shadow-xs);
+    @apply rounded-xl border border-primary/10 bg-card transition-all duration-200;
+    box-shadow: 0 2px 10px rgba(30, 64, 175, 0.05);
   }
 
   .glass-card:hover {
-    @apply border-border/60 bg-card/70;
-    box-shadow: var(--shadow-sm);
+    @apply border-primary/20 bg-card;
+    box-shadow: 0 6px 18px rgba(30, 64, 175, 0.09);
   }
 
   /* Premium stat card */
   .stat-card {
-    @apply card-elevated p-6 transition-all duration-300;
+    @apply card-elevated p-4 transition-all duration-200;
   }
 
   .stat-card:hover {
-    @apply -translate-y-1;
-    box-shadow: var(--shadow-lg);
+    @apply -translate-y-0.5;
+    box-shadow: 0 8px 20px rgba(30, 64, 175, 0.11);
   }
 
   /* Modern button base */
   .btn-base {
-    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-95;
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98];
   }
 
   /* Sidebar navigation styling */
@@ -282,7 +312,7 @@
 
   /* Modern input styling */
   .input-modern {
-    @apply flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200;
+    @apply flex h-10 rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground transition-all duration-200 focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/30 focus:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   /* Premium badge system */
@@ -382,5 +412,18 @@
 
   .transition-slower {
     @apply transition-all duration-300;
+  }
+
+  .route-transition {
+    animation: routeEnter 220ms ease-out both;
+  }
+
+  @keyframes routeEnter {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .route-transition { animation: none; }
   }
 }

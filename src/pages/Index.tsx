@@ -6,7 +6,7 @@ import AppSidebar from '@/components/AppSidebar';
 import AppHeader from '@/components/AppHeader';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import { Loader2 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 const viewRoles: Record<string, string[]> = {
   dashboard: ['all'],
@@ -43,6 +43,7 @@ export default function Index() {
   const { user, loading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const activeView = location.pathname.split('/')[1] || 'dashboard';
 
@@ -69,14 +70,16 @@ export default function Index() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="hidden md:block">
-        <AppSidebar activeView={activeView} onNavigate={handleNavigate} />
+      <div className="hidden lg:block">
+        <AppSidebar activeView={activeView} onNavigate={handleNavigate} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((value) => !value)} />
       </div>
 
-      <div className="md:ml-[70px] transition-all duration-300">
+      <div className={`transition-[margin] duration-200 ease-out ${sidebarCollapsed ? 'lg:ml-[76px]' : 'lg:ml-[248px]'}`}>
         <AppHeader />
-        <main className="main-content px-3 sm:px-4 md:pb-8">
-          <Outlet />
+        <main className="main-content mx-auto min-h-[calc(100vh-5rem)] max-w-[1600px] bg-background px-3 sm:px-5 lg:px-6 lg:pb-8">
+          <div key={location.pathname} className="route-transition">
+            <Outlet />
+          </div>
         </main>
       </div>
 

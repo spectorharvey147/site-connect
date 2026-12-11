@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { getCompanySettings } from '@/lib/claims-api';
 import {
-  ArrowLeftRight, Banknote, BarChart3, Building2, ChevronLeft, Crown, FileSpreadsheet,
-  FileUp, History, LogOut, Menu, Receipt, Scale, Settings, Shield, ShieldCheck,
-  FileBarChart, UserCheck, UserCircle, UserRoundCog, Users,
+  ArrowLeftRight, Banknote, BarChart3, Building2, Crown, FileSpreadsheet,
+  FileUp, History, LogOut, Receipt, Scale, Settings, Shield, ShieldCheck,
+  FileBarChart, UserCheck, UserCircle, UserRoundCog, Users, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 
 interface SidebarProps {
   activeView: string;
   onNavigate: (view: string) => void;
+  collapsed?: boolean;
+  onToggle?: () => void;
 }
 
 const navGroups = [
@@ -45,52 +48,52 @@ const navGroups = [
   ] },
 ];
 
-export default function AppSidebar({ activeView, onNavigate }: SidebarProps) {
+export default function AppSidebar({ activeView, onNavigate, collapsed = false, onToggle }: SidebarProps) {
   const { user, logout } = useAuth();
-  const [expanded, setExpanded] = useState(false);
+  const [brandLogo, setBrandLogo] = useState('/ipi-logo.jpg');
+
+  useEffect(() => {
+    getCompanySettings()
+      .then((settings) => {
+        if (!settings) return;
+        setBrandLogo(settings.logo_url || '/ipi-logo.jpg');
+      })
+      .catch(() => {});
+  }, []);
+
   const filteredGroups = navGroups.map((group) => ({
     ...group,
     items: group.items.filter((item) => item.roles.includes('all') || item.roles.includes(user?.role || '')),
   })).filter((group) => group.items.length > 0);
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setExpanded((current) => !current)}
-        aria-label={expanded ? 'Collapse navigation' : 'Expand navigation'}
-        aria-expanded={expanded}
-        className="fixed left-4 top-4 z-50 flex h-10 w-10 items-center justify-center rounded-full gradient-primary text-primary-foreground shadow-lg transition-all duration-300 hover:scale-110 lg:h-12 lg:w-12"
-      >
-        {expanded ? <ChevronLeft className="h-4 w-4 lg:h-5 lg:w-5" /> : <Menu className="h-4 w-4 lg:h-5 lg:w-5" />}
-      </button>
-
-      <aside
-        aria-label="Main navigation"
-        className={cn(
-          'fixed left-0 top-0 z-40 flex h-full flex-col overflow-y-auto pt-16 gradient-primary shadow-xl transition-all duration-300 lg:pt-20',
-          expanded ? 'w-[240px] lg:w-[280px]' : 'w-[70px]',
-        )}
-      >
-        <nav className="flex min-h-full flex-1 flex-col" aria-label="Application sections">
+    <aside aria-label="Main navigation" className={cn('fixed left-0 top-0 z-40 hidden h-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out lg:flex', collapsed ? 'w-[76px]' : 'w-[248px]')}>
+      <div className={cn('relative flex h-[84px] shrink-0 items-center border-b border-sidebar-border', collapsed ? 'justify-center px-2' : 'gap-3 px-4 pr-8')}>
+        <img src={brandLogo} alt="Site Connect" className="h-12 w-12 shrink-0 rounded-lg border border-border bg-white p-1 object-contain" />
+        {!collapsed && <div className="min-w-0"><p className="truncate text-sm font-bold leading-5 tracking-tight text-sidebar-foreground">Site Connect</p><p className="mt-0.5 text-[11px] text-sidebar-foreground/70">Claims workspace</p></div>}
+        <button type="button" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="absolute -right-4 top-1/2 z-50 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-primary/15 bg-card text-muted-foreground shadow-md transition hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
+      </div>
+      <nav className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto py-4', collapsed ? 'px-2' : 'px-3')} aria-label="Application sections">
           <div className="flex-1">
             {filteredGroups.map((group, groupIndex) => (
-              <div key={group.label} className={cn(groupIndex > 0 && 'border-t border-white/10 pt-2')}>
-                {expanded && <p className="px-6 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-white/50">{group.label}</p>}
+              <div key={group.label} className={cn(groupIndex > 0 && (collapsed ? 'mt-2 border-t border-sidebar-border pt-2' : 'mt-4 border-t border-sidebar-border pt-3'))}>
+                {!collapsed && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/65">{group.label}</p>}
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      title={!expanded ? item.label : undefined}
                       aria-label={item.label}
+                      title={collapsed ? item.label : undefined}
                       aria-current={activeView === item.id ? 'page' : undefined}
-                      onClick={() => { onNavigate(item.id); setExpanded(false); }}
-                      className={cn('sidebar-nav-btn', activeView === item.id && 'active')}
+                      onClick={() => onNavigate(item.id)}
+                      className={cn('flex min-h-10 w-full items-center rounded-lg py-2 text-left text-[13px] font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground', collapsed ? 'justify-center px-0' : 'px-3', activeView === item.id && 'bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary')}
                     >
-                      <Icon className={cn('mr-4 h-5 w-5 min-w-[20px]', 'iconClassName' in item && item.iconClassName)} />
-                      <span className={cn('whitespace-nowrap transition-opacity duration-300', expanded ? 'opacity-100' : 'pointer-events-none opacity-0')}>{item.label}</span>
+                      <Icon className={cn('h-[18px] w-[18px] min-w-[18px]', !collapsed && 'mr-3', activeView === item.id ? 'text-sidebar-primary-foreground' : 'text-sidebar-foreground/75')} />
+                      {!collapsed && <span className="min-w-0 flex-1 break-words leading-5">{item.label}</span>}
                     </button>
                   );
                 })}
@@ -100,17 +103,14 @@ export default function AppSidebar({ activeView, onNavigate }: SidebarProps) {
           <button
             type="button"
             onClick={() => void logout()}
-            title={!expanded ? 'Logout' : undefined}
             aria-label="Logout"
-            className="sidebar-nav-btn mt-2 border-t border-white/20 py-4"
+            title={collapsed ? 'Logout' : undefined}
+            className={cn('mt-3 flex min-h-10 w-full items-center border-t border-sidebar-border py-3 text-left text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground', collapsed ? 'justify-center px-0' : 'px-3')}
           >
-            <LogOut className="mr-4 h-5 w-5 min-w-[20px]" />
-            <span className={cn('whitespace-nowrap transition-opacity duration-300', expanded ? 'opacity-100' : 'pointer-events-none opacity-0')}>Logout</span>
+            <LogOut className={cn('h-[18px] w-[18px] min-w-[18px]', !collapsed && 'mr-3')} />
+            {!collapsed && <span>Logout</span>}
           </button>
-        </nav>
-      </aside>
-
-      {expanded && <button type="button" aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/20" onClick={() => setExpanded(false)} />}
-    </>
+      </nav>
+    </aside>
   );
 }

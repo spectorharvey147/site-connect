@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentType } from 'react';
@@ -20,10 +20,12 @@ import SettingsView from '@/components/views/SettingsView';
 import AuditLogView from '@/components/views/AuditLogView';
 import UserProfileView from '@/components/views/UserProfileView';
 import AppSidebar from '@/components/AppSidebar';
+import { submitClaim } from '@/lib/claims-api';
 
 const authState = vi.hoisted(() => ({
   user: { email: 'tester@example.com', name: 'Test User', role: 'Super Admin' as string },
 }));
+const drafts = vi.hoisted(() => new Map<string, unknown>());
 
 const emptyMasters = { locations: [], groups: [], lists: [], users: [] };
 const emptyDropdowns = { projects: [], categories: [], projectCodes: [], byProject: {} };
@@ -100,10 +102,16 @@ vi.mock('@/lib/accounting-api', () => ({
 
 vi.mock('@/components/ImageUpload', () => ({ default: () => <div data-testid="image-upload" /> }));
 vi.mock('@/components/views/FileUpload', () => ({ default: () => <div data-testid="file-upload" /> }));
+vi.mock('@/lib/claim-drafts', () => ({
+  readClaimDraft: async (key: string) => drafts.get(key),
+  saveClaimDraft: async (key: string, draft: unknown) => { drafts.set(key, draft); },
+  deleteClaimDraft: async (key: string) => { drafts.delete(key); },
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 afterEach(() => {
   authState.user.role = 'Super Admin';
+  drafts.clear();
   cleanup();
 });
 
@@ -112,6 +120,22 @@ function Page({ component: Component }: { component: ComponentType }) {
 }
 
 describe('role page smoke checks', () => {
+  it('saves and restores an incomplete claim draft without submitting it', async () => {
+    const page = render(<Page component={SubmitClaimView} />);
+    const save = page.getByRole('button', { name: 'Save Draft' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.change(page.getAllByPlaceholderText('Enter description')[0], {
+      target: { value: 'Unfinished irrigation expense' },
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(drafts.size).toBe(1));
+    expect(submitClaim).not.toHaveBeenCalled();
+    page.unmount();
+
+    const reopened = render(<Page component={SubmitClaimView} />);
+    await waitFor(() => expect(reopened.getAllByDisplayValue('Unfinished irrigation expense')).toHaveLength(2));
+  });
+
   const pages: Array<[string, ComponentType]> = [
     ['dashboard', DashboardView],
     ['submit claim', SubmitClaimView],
