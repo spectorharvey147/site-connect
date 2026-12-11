@@ -558,7 +558,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
             </Button>
             <div className="min-w-0">
               <h2 className="truncate text-base font-bold sm:text-lg">Claim Details</h2>
-              <p className="truncate text-xs text-muted-foreground">{viewClaim.claimId} · {viewClaim.submittedBy}</p>
+              <p className="truncate text-xs text-muted-foreground">{viewClaim.claimId} � {viewClaim.submittedBy}</p>
             </div>
           </div>
           <Button variant="outline" onClick={() => setViewClaim(null)}>Close Details</Button>
@@ -638,7 +638,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
                 <section className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 dark:border-sky-900 dark:bg-sky-950/20">
                   <div className="flex flex-col gap-1">
                     <Label>Correct project and cost code mapping</Label>
-                    <p className="text-xs text-muted-foreground">Changing the project updates customer details, available expense codes, and manager routing together. Save corrections before verifying.</p>
+                    <p className="text-xs text-muted-foreground">Choose each expense's cost code in Expense Summary below, then select Save Project &amp; Cost Codes before verifying.</p>
                   </div>
                   <div className="mt-3 grid gap-3 md:grid-cols-3">
                     <div className="space-y-1">
@@ -709,6 +709,30 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
                 detailsDirty={expenseDetailsDirty}
                 savingDetails={savingExpenseDetails}
                 onSaveDetails={handleSaveExpenseDetails}
+                renderProjectCode={type === 'admin' ? (row, index) => {
+                  const category = expenseDetailDrafts[row.id]?.category ?? row.category;
+                  const choices = availableProjectCodes(projectCodeOptions, correctedSite, category, correctedCustomerName);
+                  const selected = correctedProjectCodes[row.id] ?? row.projectCode ?? '';
+                  const currentIsAvailable = choices.some((choice) => choice.code === selected);
+                  return <label className="block space-y-1">
+                    <span className="sm:sr-only">Project cost code</span>
+                    <select
+                      aria-label={`Expense ${index + 1} project cost code`}
+                      className="h-10 w-full rounded-md border border-input bg-background px-2"
+                      value={currentIsAvailable ? selected : ''}
+                      disabled={processing || savingExpenseDetails || !projectOptionsReady || !choices.length}
+                      onChange={(event) => {
+                        const code = event.target.value;
+                        setProjectMappingTouched(true);
+                        setCorrectedProjectCodes((previous) => ({ ...previous, [row.id]: code }));
+                      }}
+                    >
+                      <option value="" disabled>{choices.length ? 'Choose cost code' : projectOptionsReady ? 'No matching cost codes' : 'Loading codes...'}</option>
+                      {choices.map((choice) => <option key={choice.code} value={choice.code}>{choice.code} - {choice.label}</option>)}
+                    </select>
+                    {!currentIsAvailable && row.projectCode && <span className="text-xs text-muted-foreground">Saved: {row.projectCode}</span>}
+                  </label>;
+                } : undefined}
               />
             </section>
           </>
