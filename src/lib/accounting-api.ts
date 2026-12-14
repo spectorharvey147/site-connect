@@ -77,6 +77,22 @@ export async function correctPendingClaimExpenses(claimId: string, expenses: Pen
   if (error) throw new Error(error.message);
 }
 
+export async function addPendingClaimAttachment(claimId: string, file: File, expenseId?: string) {
+  const body = new FormData();
+  body.set('claimId', claimId);
+  body.set('file', file);
+  if (expenseId) body.set('expenseId', expenseId);
+  const { error } = await db.functions.invoke('admin-claim-attachment', { body });
+  if (error) {
+    const response = error.context;
+    if (response instanceof Response) {
+      const details = await response.json().catch(() => null);
+      if (details?.message) throw new Error(details.message);
+    }
+    throw new Error('Could not upload the attachment. Refresh the claim before retrying.');
+  }
+}
+
 export async function removePendingClaimAttachment(claimId: string, path: string) {
   const { data: canDeleteObject, error } = await db.rpc('admin_detach_pending_claim_attachment', {
     p_token: token(),
