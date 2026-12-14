@@ -1,5 +1,6 @@
 import { attachmentLink } from '@/lib/private-files';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Download, Eye, FileSpreadsheet, History, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -19,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ResponsiveOverlay } from '@/components/ui/responsive-overlay';
 import { Input } from '@/components/ui/input';
 import SapJournalExportDialog from './SapJournalExportDialog';
+import TaxInvoiceRegister from './TaxInvoiceRegister';
 import { downloadJournalFile } from '@/lib/accounting-api';
 
 function formatCurrency(value: number) {
@@ -35,6 +37,7 @@ function formatDateTime(value?: string) {
 
 export default function AccountsSapEntryView() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [claims, setClaims] = useState<any[]>([]);
   const [historicalClaims, setHistoricalClaims] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
@@ -209,11 +212,12 @@ export default function AccountsSapEntryView() {
         <div className="glass-card p-4"><p className="text-xs text-muted-foreground">Generated Batches</p><p className="mt-1 text-2xl font-bold text-success">{reports.length}</p></div>
       </div>
 
-      <Tabs defaultValue="claims" className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-3">
+      <Tabs defaultValue={searchParams.get('tab') === 'tax-invoices' ? 'tax-invoices' : 'claims'} className="space-y-4">
+        <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-4">
           <TabsTrigger value="claims">Verified Claims</TabsTrigger>
           <TabsTrigger value="historical">Historical Preview</TabsTrigger>
           <TabsTrigger value="reports">Generated SAP Reports</TabsTrigger>
+          <TabsTrigger value="tax-invoices">Tax Invoice Register</TabsTrigger>
         </TabsList>
 
         <TabsContent value="claims" className="space-y-3">
@@ -346,6 +350,7 @@ export default function AccountsSapEntryView() {
           </div>
         </TabsContent>
 
+        <TabsContent value="tax-invoices"><TaxInvoiceRegister /></TabsContent>
         <TabsContent value="reports" className="space-y-3">
           <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
             <div><p className="text-sm font-medium">Generated reports</p><p className="text-xs text-muted-foreground">Showing {filteredReports.length} of {reports.length} batches</p></div>
