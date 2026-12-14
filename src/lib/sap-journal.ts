@@ -102,10 +102,10 @@ export function buildSapNarration(expenses: SapExpense[], siteName: string, clai
   const fullInvoiceText = invoices.length
     ? ` against tax invoice${invoices.length === 1 ? '' : 's'} ${invoices.map(({ number, date }) => `${number || 'number unavailable'}${date ? ` dated ${date}` : ''}`).join('; ')}`
     : '';
-  const full = `Being the amount paid towards ${categoryText} expenses for ${site}${period}${fullInvoiceText}`;
+  const full = `Being the amount paid towards ${categoryText} expenses for ${site}${period}${fullInvoiceText}`.replace(/\s*,\s*/g, ' / ');
   if (full.length <= SAP_REMARKS_MAX_LENGTH) return full;
   const compactInvoices = invoices.length ? `; Inv ${invoices.map(({ number, date }) => `${number || '?'}${date ? `/${date}` : ''}`).join(',')}` : '';
-  const compact = `Being paid towards ${categories.join('/')} for ${site}${from && to ? ` ${from}-${to}` : ''}${compactInvoices}`;
+  const compact = `Being paid towards ${categories.join('/')} for ${site}${from && to ? ` ${from}-${to}` : ''}${compactInvoices}`.replace(/\s*,\s*/g, ' / ');
   if (compact.length <= SAP_REMARKS_MAX_LENGTH) return compact;
   throw new Error(`SAP narration is ${compact.length} characters; the U_REMARKS field allows ${SAP_REMARKS_MAX_LENGTH}. Shorten the site or invoice references before export.`);
 }

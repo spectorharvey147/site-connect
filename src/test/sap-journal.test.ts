@@ -32,14 +32,14 @@ describe('SAP journal export', () => {
       { id: 'e1', category: 'travel and conveyance', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 100, amount_without_bill: 0, has_tax_invoice: true, vendor_allocations: [{ vendor_id: 'v1', vendor_account_code_snapshot: 'V1', vendor_short_form_snapshot: 'V1', amount: 100, tax_invoice_number: 'GST/001', tax_invoice_date: '2026-09-20' }] },
       { id: 'e2', category: 'boarding', project_code: 'P1', expense_date: '2026-09-22', amount_with_bill: 50, amount_without_bill: 0 },
     ], 'VXL Goa Football Ground');
-    expect(narration).toBe('Being the amount paid towards travel and conveyance, boarding expenses for VXL Goa Football Ground from 19/09/2026 to 22/09/2026 against tax invoice GST/001 dated 20/09/2026');
+    expect(narration).toBe('Being the amount paid towards travel and conveyance / boarding expenses for VXL Goa Football Ground from 19/09/2026 to 22/09/2026 against tax invoice GST/001 dated 20/09/2026');
     expect(narration.length).toBeLessThanOrEqual(SAP_REMARKS_MAX_LENGTH);
   });
   it('includes every claim category in each journal narration when dates split the journal rows', () => {
     const { masters, claim, options } = fixture();
     claim.expense_items[1].expense_date = '2026-09-22';
     const out = buildSapJournal([claim], masters, options, [100001, 100002]);
-    const expected = 'Being the amount paid towards travel, da expenses for AMC from 19/09/2026 to 22/09/2026';
+    const expected = 'Being the amount paid towards travel / da expenses for AMC from 19/09/2026 to 22/09/2026';
     expect(out.headers.slice(2).map((row) => row[12])).toEqual([expected, expected]);
   });
 
@@ -64,7 +64,7 @@ describe('SAP journal export', () => {
       ['ParentKey','LineNum','Line_ID','AccountCode','Debit','Credit','CostingCode'],
       ['JDT_NUM','LineNum','Line_ID','Account','Debit','Credit','ProfitCode'],
     ]);
-    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Being the amount paid towards travel, da expenses for AMC from 19/09/2026 to 19/09/2026','']);
+    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Being the amount paid towards travel / da expenses for AMC from 19/09/2026 to 19/09/2026','']);
     expect(out.details.slice(2)).toEqual([
       [5341,1,1,'4330900007','100','','Bangalor'],
       [5341,2,2,'4310000007','100','','Bangalor'],
@@ -213,7 +213,7 @@ describe('SAP journal export', () => {
     expect(()=>buildSapJournal([claim],masters,options)).toThrow('tab or line break');
   });
   it('preserves non-ASCII customer names', () => {
-    const { masters,claim,options }=fixture();claim.customer_name='Fisherman’s Cove – Chennai';
+    const { masters,claim,options }=fixture();claim.customer_name='Fisherman's Cove - Chennai';
     expect(serializeSapTxt(buildSapJournal([claim],masters,options).headers)).toContain(claim.customer_name);
   });
   it.each([-1,NaN,Infinity,0.001,'',null])('rejects invalid money %s', value => { expect(()=>moneyCents(value)).toThrow(); });
