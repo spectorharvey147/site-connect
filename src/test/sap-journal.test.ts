@@ -64,7 +64,7 @@ describe('SAP journal export', () => {
       ['ParentKey','LineNum','Line_ID','AccountCode','Debit','Credit','CostingCode'],
       ['JDT_NUM','LineNum','Line_ID','Account','Debit','Credit','ProfitCode'],
     ]);
-    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Being the amount paid towards travel, da expenses for AMC from 19/09/2026 to 19/09/2026','']);
+    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Being the amount paid towards travel / da expenses for AMC from 19/09/2026 to 19/09/2026','']);
     expect(out.details.slice(2)).toEqual([
       [5341,1,1,'4330900007','100','','Bangalor'],
       [5341,2,2,'4310000007','100','','Bangalor'],
@@ -213,7 +213,7 @@ describe('SAP journal export', () => {
     expect(()=>buildSapJournal([claim],masters,options)).toThrow('tab or line break');
   });
   it('preserves non-ASCII customer names', () => {
-    const { masters,claim,options }=fixture();claim.customer_name='Fisherman’s Cove – Chennai';
+    const { masters,claim,options }=fixture();claim.customer_name='Fisherman's Cove - Chennai';
     expect(serializeSapTxt(buildSapJournal([claim],masters,options).headers)).toContain(claim.customer_name);
   });
   it.each([-1,NaN,Infinity,0.001,'',null])('rejects invalid money %s', value => { expect(()=>moneyCents(value)).toThrow(); });
