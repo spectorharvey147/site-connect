@@ -3,7 +3,7 @@ import { initialRowAmounts, approvedRows, type ApprovalExpense, type RowAmounts 
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPendingManagerClaims, getPendingAdminClaims, getPendingSuperAdminClaims, approveClaimAsManager, approveClaimAsAdmin, approveClaimAsSuperAdmin, rejectClaim, getClaimById, getDropdownOptions, type ProjectCodeOption } from '@/lib/claims-api';
-import { correctPendingClaimExpenses, correctPendingClaimProject, getProjectWorks, removePendingClaimAttachment, type ProjectWork } from '@/lib/accounting-api';
+import { addPendingClaimAttachment, correctPendingClaimExpenses, correctPendingClaimProject, getProjectWorks, removePendingClaimAttachment, type ProjectWork } from '@/lib/accounting-api';
 import { Button } from '@/components/ui/button';
 import { ResponsiveOverlay } from '@/components/ui/responsive-overlay';
 import { Textarea } from '@/components/ui/textarea';
@@ -423,6 +423,32 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
     }
   };
 
+  const handleAddAttachment = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!approveModal || processing || savingExpenseDetails) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const file = values.get('attachment');
+    if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024) {
+      toast.error('Choose a PDF or image up to 5 MB');
+      return;
+    }
+    const claimId = approveModal.internalId || approveModal.claimId;
+    setProcessing(true);
+    try {
+      await addPendingClaimAttachment(claimId, file, String(values.get('expenseId') || ''));
+      form.reset();
+      const details = await getClaimById(claimId);
+      if (!details) throw new Error('Attachment added. Refresh the claim to view it.');
+      setApproveDetails(details);
+      toast.success('Attachment added to the claim');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not add the attachment');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
   const handleApprove = async () => {
     if (!approveModal) return;
     if (expenseDetailsDirty) {
@@ -558,7 +584,7 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
             </Button>
             <div className="min-w-0">
               <h2 className="truncate text-base font-bold sm:text-lg">Claim Details</h2>
-              <p className="truncate text-xs text-muted-foreground">{viewClaim.claimId} � {viewClaim.submittedBy}</p>
+              <p className="truncate text-xs text-muted-foreground">{viewClaim.claimId} · {viewClaim.submittedBy}</p>
             </div>
           </div>
           <Button variant="outline" onClick={() => setViewClaim(null)}>Close Details</Button>
@@ -676,6 +702,27 @@ export default function ApprovalView({ type }: ApprovalViewProps) {
                 </section>
               );
             })()}
+            {type === 'admin' && (
+              <form onSubmit={handleAddAttachment} className="space-y-3 rounded-xl border bg-card p-4">
+                <h3 className="text-sm font-semibold">Add missing attachment</h3>
+                <fieldset disabled={processing || savingExpenseDetails} className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1 text-sm">
+                    <span>Attach to</span>
+                    <select name="expenseId" className="h-10 w-full rounded-md border border-input bg-background px-2">
+                      <option value="">General claim attachments</option>
+                      {(approveDetails.expenses as ApprovalExpense[] || []).map((expense, index) => (
+                        <option key={expense.id} value={expense.id}>Expense {index + 1} – {expense.category}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-sm">
+                    <span>PDF or image (up to 5 MB)</span>
+                    <Input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png" required />
+                  </label>
+                  <Button type="submit" variant="outline" className="sm:w-fit">Upload Attachment</Button>
+                </fieldset>
+              </form>
+            )}
             <ClaimAttachmentsSection claim={approveDetails} onRemove={type === 'admin' ? (fileId) => {
               if (!window.confirm('Remove this attachment from the claim? If no other claim uses it, the stored file will be permanently deleted.')) return;
               void (async () => {
