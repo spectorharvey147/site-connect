@@ -2306,7 +2306,7 @@ export async function getClaimById(claimId: string) {
   const storedFileIds = await getAvailableClaimAttachmentFileIds([
     ...(c.drive_file_ids || []),
     ...rawExpenses.flatMap((expense) => expense.attachmentIds),
-    ...storageFileIds,
+    ...storageFileIds.filter((path) => path.split('/')[1] !== 'admin-verification'),
   ]);
   const availableFileIds = new Set(storedFileIds);
   const availableExpenses = rawExpenses.map((expense) => ({
