@@ -43,10 +43,12 @@ describe('SAP journal export', () => {
     expect(out.headers.slice(2).map((row) => row[12])).toEqual([expected, expected]);
   });
 
-  it('uses compact wording for long remarks and rejects references that still exceed SAP limits', () => {
+  it('fits long remarks within the SAP limit', () => {
     const expense = { id: 'e1', category: 'travel and conveyance', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 100, amount_without_bill: 0, has_tax_invoice: true, tax_invoice_number: 'I'.repeat(80), tax_invoice_date: '2026-09-20' };
     expect(buildSapNarration([expense], 'Very long project site name '.repeat(2)).length).toBeLessThanOrEqual(SAP_REMARKS_MAX_LENGTH);
-    expect(() => buildSapNarration([{ ...expense, tax_invoice_number: 'I'.repeat(200) }], 'Very long project site name '.repeat(8))).toThrow(/U_REMARKS field allows 254/);
+    const long = buildSapNarration([{ ...expense, tax_invoice_number: 'I'.repeat(200) }], 'Very long project site name '.repeat(8));
+    expect(long.length).toBeLessThanOrEqual(SAP_REMARKS_MAX_LENGTH);
+    expect(long).toContain('...');
   });
 
   it('exports historical claims after their project, cost codes and categories become inactive', () => {
