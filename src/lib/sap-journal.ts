@@ -107,7 +107,35 @@ export function buildSapNarration(expenses: SapExpense[], siteName: string, clai
   const compactInvoices = invoices.length ? `; Inv ${invoices.map(({ number, date }) => `${number || '?'}${date ? `/${date}` : ''}`).join(',')}` : '';
   const compact = `Being paid towards ${categories.join('/')} for ${site}${from && to ? ` ${from}-${to}` : ''}${compactInvoices}`.replace(/\s*,\s*/g, ' / ');
   if (compact.length <= SAP_REMARKS_MAX_LENGTH) return compact;
-  throw new Error(`SAP narration is ${compact.length} characters; the U_REMARKS field allows ${SAP_REMARKS_MAX_LENGTH}. Shorten the site or invoice references before export.`);
+  // Keep the original wording when it fits. Shorten only the exported narration.
+  const suffix = '...';
+  const shortened = (value: string, limit: number) => {
+    if (value.length <= limit) return value;
+    if (limit <= suffix.length) return '';
+    return value.slice(0, limit - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + suffix;
+  };
+  const prefix = 'Being paid towards ';
+  const category = categories.join('/');
+  const datePart = (from && to ? ` ${from}-${to}` : '');
+  const invoiceParts = invoices.map(({ number, date }) => `${number || '?'}${date ? `/${date}` : ''}`);
+  const invoicePart = invoiceParts.length ? `; Inv ${invoiceParts.join(' / ')}` : '';
+  const fixed = ` for `;
+  const available = SAP_REMARKS_MAX_LENGTH - prefix.length - fixed.length - datePart.length - invoicePart.length;
+  if (available >= 12 && category.length < available - 3) {
+    return `${prefix}${category}${fixed}${shortened(site, available - category.length)}${datePart}${invoicePart}`;
+  }
+  // If references themselves are too long, keep complete references that fit.
+  const base = `${prefix}${shortened(category, 40)}${fixed}${shortened(site, 60)}${datePart}`;
+  let result = base;
+  let included = 0;
+  for (const reference of invoiceParts) {
+    const addition = included ? ` / ${reference}` : `; Inv ${reference}`;
+    if (result.length + addition.length + 4 > SAP_REMARKS_MAX_LENGTH) break;
+    result += addition;
+    included++;
+  }
+  if (included < invoiceParts.length) result += '; ...';
+  return shortened(result, SAP_REMARKS_MAX_LENGTH);
 }
 
 export function moneyCents(value: unknown): number {
