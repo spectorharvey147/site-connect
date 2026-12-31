@@ -27,6 +27,26 @@ function fixture() {
 }
 
 describe('SAP journal export', () => {
+  it('formats DA for each customer using only the DA dates', () => {
+    const base = { id: 'da1', category: 'DA', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 0, amount_without_bill: 10, customer_name: 'Customer A' };
+    expect(buildSapNarration([base], 'Site')).toBe('DA for Customer A on 19/09/2026');
+    expect(buildSapNarration([base, { ...base, id: 'da2', expense_date: '2026-09-22' }, { ...base, id: 'da3', customer_name: 'Customer B' }], 'Site'))
+      .toBe('DA for Customer A from 19/09/2026 to 22/09/2026; DA for Customer B on 19/09/2026');
+  });
+
+  it('numbers multiple vendor lines sequentially and repairs saved exports', () => {
+    const { masters, claim, options } = fixture();
+    masters.vendors = [1, 2, 3].map(n => ({ id: 'v' + n, vendor_name: 'Vendor ' + n, short_form: 'S' + n, vendor_account_code: 'V' + n, active: true }));
+    claim.expense_items = [{ id: 'e', category: 'travel', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 60, amount_without_bill: 0, has_tax_invoice: true, vendor_available: true,
+      vendor_allocations: masters.vendors.map(v => ({ vendor_id: v.id, vendor_account_code_snapshot: v.vendor_account_code, vendor_short_form_snapshot: v.short_form, amount: 20 })) }];
+    claim.grand_total = 60;
+    const payload = buildSapJournal([claim], masters, options, [100635]);
+    expect(payload.details.slice(2).map(r => r[1])).toEqual([0, 1, 2, 3]);
+    payload.details.slice(2).forEach(r => { r[1] = 6; });
+    expect(sapImportRows(payload).details.slice(2).map(r => r[1])).toEqual([0, 1, 2, 3]);
+  });
+
+
   it('builds narration with multiple expense categories, the claim date span, and invoice references', () => {
     const narration = buildSapNarration([
       { id: 'e1', category: 'travel and conveyance', project_code: 'P1', expense_date: '2026-09-19', amount_with_bill: 100, amount_without_bill: 0, has_tax_invoice: true, vendor_allocations: [{ vendor_id: 'v1', vendor_account_code_snapshot: 'V1', vendor_short_form_snapshot: 'V1', amount: 100, tax_invoice_number: 'GST/001', tax_invoice_date: '2026-09-20' }] },
@@ -39,7 +59,7 @@ describe('SAP journal export', () => {
     const { masters, claim, options } = fixture();
     claim.expense_items[1].expense_date = '2026-09-22';
     const out = buildSapJournal([claim], masters, options, [100001, 100002]);
-    const expected = 'Being the amount paid towards travel / da expenses for AMC from 19/09/2026 to 22/09/2026';
+    const expected = 'DA for Customer on 22/09/2026; Being the amount paid towards travel expenses for AMC from 19/09/2026 to 22/09/2026';
     expect(out.headers.slice(2).map((row) => row[12])).toEqual([expected, expected]);
   });
 
@@ -66,11 +86,11 @@ describe('SAP journal export', () => {
       ['ParentKey','LineNum','Line_ID','AccountCode','Debit','Credit','CostingCode'],
       ['JDT_NUM','LineNum','Line_ID','Account','Debit','Credit','ProfitCode'],
     ]);
-    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','Being the amount paid towards travel / da expenses for AMC from 19/09/2026 to 19/09/2026','']);
+    expect(out.headers[2]).toEqual([5341,'20260920','Customer','CLM-0001','CLM-0001/001','Maintenance','IPI','8020-Service','20260919',' ','20260920','2','DA for Customer on 19/09/2026; Being the amount paid towards travel expenses for AMC from 19/09/2026 to 19/09/2026','']);
     expect(out.details.slice(2)).toEqual([
-      [5341,1,1,'4330900007','100','','Bangalor'],
-      [5341,2,2,'4310000007','100','','Bangalor'],
-      [5341,5,5,'001214422433','','200','Bangalor'],
+      [5341,0,0,'4330900007','100','','Bangalor'],
+      [5341,1,1,'4310000007','100','','Bangalor'],
+      [5341,2,2,'001214422433','','200','Bangalor'],
     ]);
     const text = serializeSapTxt(out.headers);
     expect(text.endsWith('\t\r\n')).toBe(true);
@@ -80,9 +100,9 @@ describe('SAP journal export', () => {
     expect(imported.headers[0]).toEqual(['JdtNum','ReferenceDate','Memo','Reference','Reference2','Reference3','TransactionCode','ProjectCode','TaxDate','Indicator','DueDate','LocationCode','U_REMARKS','U_Month','U_Year']);
     expect(imported.details[0]).toEqual(['ParentKey','LineNum','Line_ID','AccountCode','ShortName','Debit','Credit','CostingCode']);
     expect(imported.details.slice(2)).toEqual([
-      [5341,1,'','4330900007','','100','','Bangalor'],
-      [5341,2,'','4310000007','','100','','Bangalor'],
-      [5341,5,'','001214422433','','','200','Bangalor'],
+      [5341,0,'','4330900007','','100','','Bangalor'],
+      [5341,1,'','4310000007','','100','','Bangalor'],
+      [5341,2,'','001214422433','','','200','Bangalor'],
     ]);
     expect(serializeSapTxt(imported.details).split('\r\n').slice(0,-1).every(row => row.split('\t').length===8)).toBe(true);
   });
@@ -142,8 +162,8 @@ describe('SAP journal export', () => {
     claim.expense_items=[{ id:'vendor-row',category:'travel',project_code:'P1',expense_date:'2026-09-19',amount_with_bill:118,amount_without_bill:0,has_tax_invoice:true,vendor_available:true,vendor_id:'v-1',vendor_account_code_snapshot:'VEND-100',vendor_short_form_snapshot:'ES' }];
     claim.grand_total=118;
     const rows=buildSapJournal([claim],masters,options,[100001]).details.slice(2);
-    expect(rows).toEqual([[100001,6,6,'VEND-100','118','','Bangalor'],[100001,7,7,'001214422433','','118','Bangalor']]);
-    expect(sapImportRows(buildSapJournal([claim],masters,options,[100001])).details.slice(2)).toEqual([[100001,6,'','VEND-100','ES','118','','Bangalor'],[100001,7,'','001214422433','','','118','Bangalor']]);
+    expect(rows).toEqual([[100001,0,0,'VEND-100','118','','Bangalor'],[100001,1,1,'001214422433','','118','Bangalor']]);
+    expect(sapImportRows(buildSapJournal([claim],masters,options,[100001])).details.slice(2)).toEqual([[100001,0,'','VEND-100','ES','118','','Bangalor'],[100001,1,'','001214422433','','','118','Bangalor']]);
   });
   it('debits taxable value and configured CGST and SGST GLs when the vendor is unavailable', () => {
     const { masters,claim,options }=fixture();
@@ -151,7 +171,7 @@ describe('SAP journal export', () => {
     claim.expense_items=[{ id:'gst-row',category:'other',project_code:'P1',expense_date:'2026-09-19',amount_with_bill:118,amount_without_bill:0,has_tax_invoice:true,vendor_available:false,taxable_amount:100,cgst_amount:9,sgst_amount:9,igst_amount:0 }];
     claim.grand_total=118;
     expect(buildSapJournal([claim],masters,options,[100002]).details.slice(2)).toEqual([
-      [100002,3,3,'4332000016','100','','Bangalor'],[100002,7,7,'GST-C','9','','Bangalor'],[100002,8,8,'GST-S','9','','Bangalor'],[100002,9,9,'001214422433','','118','Bangalor'],
+      [100002,0,0,'4332000016','100','','Bangalor'],[100002,1,1,'GST-C','9','','Bangalor'],[100002,2,2,'GST-S','9','','Bangalor'],[100002,3,3,'001214422433','','118','Bangalor'],
     ]);
   });
   it('debits taxable value and configured IGST GL when the vendor is unavailable', () => {
@@ -160,7 +180,7 @@ describe('SAP journal export', () => {
     claim.expense_items=[{ id:'igst-row',category:'other',project_code:'P1',expense_date:'2026-09-19',amount_with_bill:118,amount_without_bill:0,has_tax_invoice:true,vendor_available:false,taxable_amount:100,cgst_amount:0,sgst_amount:0,igst_amount:18 }];
     claim.grand_total=118;
     expect(buildSapJournal([claim],masters,options,[100003]).details.slice(2)).toEqual([
-      [100003,3,3,'4332000016','100','','Bangalor'],[100003,9,9,'GST-I','18','','Bangalor'],[100003,10,10,'001214422433','','118','Bangalor'],
+      [100003,0,0,'4332000016','100','','Bangalor'],[100003,1,1,'GST-I','18','','Bangalor'],[100003,2,2,'001214422433','','118','Bangalor'],
     ]);
   });
   it('rejects unbalanced invoice tax, missing vendor details and missing GST configuration', () => {
