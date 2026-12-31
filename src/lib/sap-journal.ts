@@ -9,6 +9,7 @@ export type SapRow = (string | number)[];
 export const SAP_REMARKS_MAX_LENGTH = 254;
 // Normalize saved batches as well as new exports to the confirmed CSV layout.
 export function sapImportRows(payload: JournalPayload): { headers: SapRow[]; details: SapRow[] } {
+  const nextLine = new Map<string, number>();
   return {
     headers: payload.headers.map((row, index) => {
       const copy = [...row];
@@ -22,6 +23,10 @@ export function sapImportRows(payload: JournalPayload): { headers: SapRow[]; det
       const copy = row.length === 7
         ? [...row.slice(0, 4), payload.detailShortNames?.[String(index)] || '', ...row.slice(4)]
         : [...row];
+      const parent = String(copy[0]);
+      const line = nextLine.get(parent) ?? 0;
+      nextLine.set(parent, line + 1);
+      copy[1] = line;
       copy[2] = '';
       copy[3] = String(copy[3]).replace(/^'+/, '');
       return copy;
@@ -75,7 +80,7 @@ function narrationDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 }
 
-export function buildSapNarration(expenses: SapExpense[], siteName: string, claimExpenses: SapExpense[] = expenses) {
+function buildStandardSapNarration(expenses: SapExpense[], siteName: string, claimExpenses: SapExpense[]) {
   const categories = [...new Set(expenses.map((expense) => String(expense.category || '').trim()).filter(Boolean))];
   const periodDates = claimExpenses.map((expense) => String(expense.expense_date || '').slice(0, 10)).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
   const from = narrationDate(periodDates[0]);
@@ -136,6 +141,30 @@ export function buildSapNarration(expenses: SapExpense[], siteName: string, clai
   }
   if (included < invoiceParts.length) result += '; ...';
   return shortened(result, SAP_REMARKS_MAX_LENGTH);
+}
+
+export function buildSapNarration(expenses: SapExpense[], siteName: string, claimExpenses: SapExpense[] = expenses) {
+  const isDA = (category: string) => /^(?:da(?:\s+expenses?)?|daily allowances?|dearness allowances?|per[\s-]*diem(?:\s*\(da\))?)$/i.test(category.trim());
+  const da = expenses.filter(expense => isDA(expense.category || ''));
+  if (!da.length) return buildStandardSapNarration(expenses, siteName, claimExpenses);
+  const byCustomer = new Map<string, string[]>();
+  for (const expense of da) {
+    const customer = String(expense.customer_name || siteName || '').trim() || 'project site';
+    const dates = byCustomer.get(customer) || [];
+    const date = String(expense.expense_date || '').slice(0, 10);
+    if (narrationDate(date)) dates.push(date);
+    byCustomer.set(customer, dates);
+  }
+  const daText = [...byCustomer].map(([customer, dates]) => {
+    dates.sort();
+    const first = narrationDate(dates[0]), last = narrationDate(dates[dates.length - 1]);
+    return `DA for ${customer}${first ? (first === last ? ` on ${first}` : ` from ${first} to ${last}`) : ''}`;
+  }).join('; ');
+  const other = expenses.filter(expense => !isDA(expense.category || ''));
+  const otherText = other.length ? buildStandardSapNarration(other, siteName, claimExpenses) : '';
+  const combined = otherText ? `${daText}; ${otherText}` : daText;
+  if (combined.length <= SAP_REMARKS_MAX_LENGTH) return combined;
+  return combined.slice(0, SAP_REMARKS_MAX_LENGTH - 3).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '...';
 }
 
 export function moneyCents(value: unknown): number {
@@ -271,16 +300,17 @@ export function buildSapJournal(claims: SapClaim[], masters: SapMasters, options
       // Each journal in the claim carries the same claim-wide narration. The
       // journal grouping still separates project/date/customer/location rows,
       // while remarks include every claim category and invoice reference.
-      payload.headers.push([id, posting, group.customer, ref, subRef, work, transaction, group.project, group.date, ' ', due, group.location.code, buildSapNarration(claim.expense_items, claim.site_name, claim.expense_items), '']);
+      payload.headers.push([id, posting, group.customer, ref, subRef, work, transaction, group.project, group.date, ' ', due, group.location.code, buildSapNarration(claim.expense_items.map(expense => ({ ...expense, customer_name: expense.customer_name || claim.customer_name || claim.site_name })), claim.site_name, claim.expense_items), '']);
       let total = 0;
+      let lineNumber = 0;
       for (const debit of [...group.amounts.values()].sort((a, b) => a.line - b.line || a.code.localeCompare(b.code) || String(a.shortName || '').localeCompare(String(b.shortName || '')))) {
         const detailIndex = payload.details.length;
-        payload.details.push([id, debit.line, debit.line, debit.code, sapAmount(debit.amount), '', group.location.costing_code]);
+        payload.details.push([id, lineNumber, lineNumber, debit.code, sapAmount(debit.amount), '', group.location.costing_code]);
+        lineNumber++;
         if (debit.shortName) payload.detailShortNames[String(detailIndex)] = debit.shortName;
         total += debit.amount;
       }
-      const creditLine = Math.max(5, ...[...group.amounts.values()].map(debit => debit.line + 1));
-      payload.details.push([id, creditLine, creditLine, employeeGl, '', sapAmount(total), group.location.costing_code]);
+      payload.details.push([id, lineNumber, lineNumber, employeeGl, '', sapAmount(total), group.location.costing_code]);
       payload.journalClaims.push(claim.claim_id);
     }
   }
@@ -299,3 +329,4 @@ export function serializeSapTxt(rows: SapRow[]): string {
     return text;
   }).join('\t')).join('\r\n') + '\r\n';
 }
+
